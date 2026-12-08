@@ -48,6 +48,7 @@ export default function DashboardLayout() {
     "/my-games": "My Games",
     "/price-history": "Price History",
     "/alert-activity": "Alert Activity",
+    "/settings": "Settings",
   };
   const currentPage = pageNames[location.pathname] || "Overview";
 

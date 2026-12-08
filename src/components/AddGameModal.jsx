@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import Select from "./Select";
+import { getMyRegionalPreference, SUPPORTED_REGIONS, getRegion } from "../services/regions";
 import {
   searchSteamGames,
   getSteamGameDetails,
@@ -44,6 +45,16 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   const [storeSelection, setStoreSelection] = useState("steam");
   const [gmgProductUrl, setGmgProductUrl] = useState("");
   const [regionCode, setRegionCode] = useState("IN");
+  const [regionLoading, setRegionLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    getMyRegionalPreference()
+      .then((preference) => { if (active) setRegionCode(preference.regionCode); })
+      .catch(() => { /* Keep the backward-compatible IN default if the profile cannot be read. */ })
+      .finally(() => { if (active) setRegionLoading(false); });
+    return () => { active = false; };
+  }, []);
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -229,15 +240,15 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
       transitionLayout(() => setError("Steam has not provided a verifiable purchase package for this option. Choose another edition or select GMG only."));
       return;
     }
+    if (!getRegion(regionCode)) {
+      transitionLayout(() => setError("Choose a supported storefront region."));
+      return;
+    }
     if (storeSelection === "gmg" || storeSelection === "both") {
       let parsedUrl;
       try { parsedUrl = new URL(gmgProductUrl.trim()); } catch { parsedUrl = null; }
       if (!parsedUrl || parsedUrl.protocol !== "https:" || !/(^|\.)greenmangaming\.com$/i.test(parsedUrl.hostname)) {
         transitionLayout(() => setError("Enter the exact official HTTPS Green Man Gaming product URL for the selected edition."));
-        return;
-      }
-      if (!/^[A-Z]{2}$/.test(regionCode.toUpperCase())) {
-        transitionLayout(() => setError("Enter a two-letter region code, such as IN, US, or GB."));
         return;
       }
     }
@@ -492,7 +503,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-slate-100">Target price</span>
                     <span className="mt-1 block text-xs text-slate-400">Notify when the price reaches or drops below your amount.</span>
-                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block text-xs text-slate-400">Target price (₹)</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => setAlert((current) => ({ ...current, targetPrice: event.target.value }))} /></span>}
+                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block text-xs text-slate-400">Target price ({getRegion(regionCode)?.currency || "currency"})</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => setAlert((current) => ({ ...current, targetPrice: event.target.value }))} /></span>}
                   </span>
                 </label>
 
@@ -524,18 +535,22 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                     </label>
                   ))}
                 </div>
+                <div className="space-y-2 rounded-lg border border-white/[0.07] p-3">
+                  <div>
+                    <label htmlFor="game-region" className="mb-1 block text-sm font-medium text-slate-200">Storefront region for this game</label>
+                    <select id="game-region" className={fieldClass} value={regionCode} disabled={regionLoading} onChange={(event) => setRegionCode(event.target.value)} required>
+                      {SUPPORTED_REGIONS.map((region) => <option key={region.code} value={region.code}>{region.name} ({region.code}) — {region.currency}</option>)}
+                    </select>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">This region applies to both selected stores. It overrides your account default for this game only.</p>
+                  </div>
+                </div>
                 {(storeSelection === "gmg" || storeSelection === "both") && <div className="space-y-3 rounded-lg border border-white/[0.07] p-3">
                   <div>
                     <label htmlFor="gmg-product-url" className="mb-1 block text-sm font-medium text-slate-200">Exact GMG product URL</label>
                     <input id="gmg-product-url" className={fieldClass} type="url" placeholder="https://www.greenmangaming.com/games/.../" value={gmgProductUrl} onChange={(event) => setGmgProductUrl(event.target.value)} required />
                     <p className="mt-1 text-xs leading-5 text-slate-500">Use the official product page for this exact edition and region—not a search-results URL. The monitor will verify whether it exposes a supported price.</p>
                   </div>
-                  <div>
-                    <label htmlFor="gmg-region" className="mb-1 block text-sm font-medium text-slate-200">GMG region code</label>
-                    <input id="gmg-region" className={fieldClass} type="text" maxLength={2} autoCapitalize="characters" placeholder="IN" value={regionCode} onChange={(event) => setRegionCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2))} required />
-                    <p className="mt-1 text-xs leading-5 text-slate-500">Enter the country code for the GMG product page (for example, IN for India). This code must match the actual key restrictions. Current price processing accepts INR metadata only; other currencies will fail validation rather than be converted or guessed.</p>
-                  </div>
-                  <p className="text-xs leading-5 text-amber-200/80">GMG tracking stays unverified until the monitor confirms a valid regional listing and supported price. If GMG fails, Steam monitoring remains active when Both is selected.</p>
+                  <p className="text-xs leading-5 text-amber-200/80">GMG tracking stays unverified until the monitor confirms a valid regional listing and the actual currency. Prices are never converted or guessed.</p>
                 </div>}
               </div>
 

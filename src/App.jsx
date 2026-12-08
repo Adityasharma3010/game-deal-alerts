@@ -13,6 +13,7 @@ import Overview from "./pages/Overview";
 import MyGames from "./pages/MyGames";
 import PriceHistory from "./pages/PriceHistory";
 import AlertActivity from "./pages/AlertActivity";
+import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
 
 function ProtectedLayout({ session }) {
@@ -77,6 +78,7 @@ function AppRoutes() {
           <Route path="my-games" element={<MyGames />} />
           <Route path="price-history" element={<PriceHistory />} />
           <Route path="alert-activity" element={<AlertActivity />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Route>

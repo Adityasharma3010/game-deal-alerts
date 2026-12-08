@@ -1,20 +1,48 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { updateTrackedGameRules } from "../services/games";
+import { getRegion } from "../services/regions";
+
+const STORE_ORDER = ["steam", "gmg"];
+const STORE_LABELS = { steam: "Steam", gmg: "GMG" };
+
+function buildStoreConfig(rules, store) {
+  const matching = rules.filter((rule) =>
+    rule.store === store || rule.store === "both",
+  );
+  const find = (type) => matching.find((rule) => rule.type === type);
+  return {
+    targetEnabled: Boolean(find("target_price")?.enabled),
+    targetPrice: String(find("target_price")?.targetPrice ?? ""),
+    discountEnabled: Boolean(find("minimum_discount")?.enabled),
+    discount: String(find("minimum_discount")?.minimumDiscount ?? "10"),
+    firstEnabled: Boolean(find("first_listing")?.enabled),
+  };
+}
 
 export default function EditGameAlertsModal({ game, onClose, onSaved }) {
-  const current = (type) => game.rules.find((rule) => rule.type === type);
+  const selectedStores = useMemo(() => [...new Set(
+    game.rules.flatMap((rule) => rule.store === "both" ? ["steam", "gmg"] : [rule.store])
+      .filter((store) => STORE_ORDER.includes(store)),
+  )], [game.rules]);
+  const region = getRegion(game.gmgRegionCode || "IN");
+  const currency = region?.currency || game.rules.find((rule) => rule.currency)?.currency || "INR";
+  const [activeStore, setActiveStore] = useState(selectedStores[0] || "steam");
+  const [configs, setConfigs] = useState(() => Object.fromEntries(
+    STORE_ORDER.map((store) => [store, buildStoreConfig(game.rules, store)]),
+  ));
   const overlayRef = useRef(null);
   const dialogRef = useRef(null);
   const conditionRefs = useRef([]);
   const closingRef = useRef(false);
-  const [targetEnabled, setTargetEnabled] = useState(Boolean(current("target_price")));
-  const [targetPrice, setTargetPrice] = useState(String(current("target_price")?.targetPrice ?? "1599.60"));
-  const [discountEnabled, setDiscountEnabled] = useState(Boolean(current("minimum_discount")));
-  const [discount, setDiscount] = useState(String(current("minimum_discount")?.minimumDiscount ?? "10"));
-  const [firstEnabled, setFirstEnabled] = useState(Boolean(current("first_listing")));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const config = configs[activeStore] || buildStoreConfig([], activeStore);
+  const updateConfig = (key, value) => setConfigs((current) => ({
+    ...current,
+    [activeStore]: { ...current[activeStore], [key]: value },
+  }));
 
   useLayoutEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
@@ -41,39 +69,76 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
       .to(overlayRef.current, { autoAlpha: 0, duration: 0.14, ease: "power1.in" }, "<0.03");
   }
 
-  useLayoutEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const changed = conditionRefs.current.filter(Boolean);
-    if (!changed.length) return;
-    gsap.fromTo(changed, { y: 3 }, { y: 0, duration: 0.2, stagger: 0.035, ease: "power2.out", overwrite: "auto" });
-    const fields = dialogRef.current?.querySelectorAll("[data-alert-field]");
-    if (fields?.length) gsap.fromTo(fields, { autoAlpha: 0, y: -5, height: 0 }, { autoAlpha: 1, y: 0, height: "auto", duration: 0.24, stagger: 0.035, ease: "power2.out", overwrite: "auto", clearProps: "all" });
-  }, [targetEnabled, discountEnabled, firstEnabled]);
-
   async function save(event) {
     event.preventDefault();
-    const rules = [
-      ...(targetEnabled ? [{ type: "target_price", targetPrice, enabled: true }] : []),
-      ...(discountEnabled ? [{ type: "minimum_discount", minimumDiscount: discount, enabled: true }] : []),
-      ...(firstEnabled ? [{ type: "first_listing", enabled: true }] : []),
-    ];
-    if (!rules.length) { setError("Keep at least one alert condition enabled."); return; }
-    if (targetEnabled && !(Number(targetPrice) > 0)) { setError("Enter a target price greater than zero."); return; }
-    if (discountEnabled && !(Number(discount) >= 1 && Number(discount) <= 100)) { setError("Discount must be between 1 and 100."); return; }
-    setBusy(true); setError("");
-    try { await updateTrackedGameRules(game.id, rules); animateClose(() => { onClose(); void onSaved(); }, true); }
-    catch (e) { setError(e.message || "Unable to update alert rules."); }
-    finally { setBusy(false); }
+    const rulesByStore = {};
+    for (const store of selectedStores) {
+      const item = configs[store];
+      const rules = [
+        ...(item.targetEnabled ? [{ type: "target_price", targetPrice: item.targetPrice }] : []),
+        ...(item.discountEnabled ? [{ type: "minimum_discount", minimumDiscount: item.discount }] : []),
+        ...(item.firstEnabled ? [{ type: "first_listing" }] : []),
+      ];
+      if (!rules.length) {
+        setActiveStore(store);
+        setError(`Keep at least one alert condition enabled for ${STORE_LABELS[store]}.`);
+        return;
+      }
+      if (item.targetEnabled && !(Number(item.targetPrice) > 0)) {
+        setActiveStore(store);
+        setError(`Enter a valid ${currency} target price for ${STORE_LABELS[store]}.`);
+        return;
+      }
+      if (item.discountEnabled && !(Number(item.discount) >= 1 && Number(item.discount) <= 100)) {
+        setActiveStore(store);
+        setError(`The ${STORE_LABELS[store]} discount must be between 1 and 100.`);
+        return;
+      }
+      rulesByStore[store] = rules;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await updateTrackedGameRules(game.id, rulesByStore);
+      animateClose(() => { onClose(); void onSaved(); }, true);
+    } catch (e) {
+      setError(e.message || "Unable to update alert rules.");
+    } finally {
+      setBusy(false);
+    }
   }
+
   const field = "gp-input";
   const label = "flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] p-4";
   return <div ref={overlayRef} className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) animateClose(); }}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="edit-alerts-title" className="my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-[#10131b] shadow-2xl">
-      <header className="border-b border-white/[0.07] p-5"><p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-400">Alert settings</p><h2 id="edit-alerts-title" className="mt-1 text-xl font-bold text-white">Edit alerts</h2><p className="mt-2 text-sm text-slate-400">{game.title} · {game.edition}</p></header>
+      <header className="border-b border-white/[0.07] p-5">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-400">Alert settings</p>
+        <h2 id="edit-alerts-title" className="mt-1 text-xl font-bold text-white">Edit alerts</h2>
+        <p className="mt-2 text-sm text-slate-400">{game.title} · {game.edition}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Stores</span>
+          {selectedStores.map((store) => <span key={store} className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${activeStore === store ? "border-emerald-300/30 bg-emerald-300/10 text-emerald-200" : "border-white/10 bg-white/[0.04] text-slate-400"}`}>{STORE_LABELS[store]}</span>)}
+          <span className="ml-1 text-xs text-slate-400">{region?.name || game.gmgRegionCode || "India"} · {currency}</span>
+        </div>
+        {selectedStores.length > 1 && <div className="mt-4 flex gap-2" role="tablist" aria-label="Store alert settings">
+          {selectedStores.map((store) => <button key={store} type="button" role="tab" aria-selected={activeStore === store} onClick={() => { setActiveStore(store); setError(""); }} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${activeStore === store ? "border-emerald-300/30 bg-emerald-300/10 text-emerald-200" : "border-white/10 text-slate-400 hover:text-white"}`}>{STORE_LABELS[store]} alerts</button>)}
+        </div>}
+      </header>
       <form onSubmit={save} className="max-h-[65dvh] space-y-3 overflow-y-auto p-5">
-        <label ref={(node) => { conditionRefs.current[0] = node; }} className={label}><input type="checkbox" className="mt-1 accent-emerald-400" checked={targetEnabled} onChange={(e) => setTargetEnabled(e.target.checked)} /><span className="flex-1"><span className="block text-sm font-semibold text-slate-100">Target price</span>{targetEnabled && <span data-alert-field className="mt-3 block"><input aria-label="Target price in rupees" className={field} type="number" min="0.01" step="0.01" value={targetPrice} onChange={(e) => setTargetPrice(e.target.value)} /></span>}</span></label>
-        <label ref={(node) => { conditionRefs.current[1] = node; }} className={label}><input type="checkbox" className="mt-1 accent-emerald-400" checked={discountEnabled} onChange={(e) => setDiscountEnabled(e.target.checked)} /><span className="flex-1"><span className="block text-sm font-semibold text-slate-100">Minimum discount</span>{discountEnabled && <span data-alert-field className="mt-3 block"><input aria-label="Minimum discount percentage" className={field} type="number" min="1" max="100" step="1" value={discount} onChange={(e) => setDiscount(e.target.value)} /></span>}</span></label>
-        <label ref={(node) => { conditionRefs.current[2] = node; }} className={label}><input type="checkbox" className="mt-1 accent-emerald-400" checked={firstEnabled} onChange={(e) => setFirstEnabled(e.target.checked)} /><span><span className="block text-sm font-semibold text-slate-100">First verified listing</span><span className="mt-1 block text-xs text-slate-400">Alert when the monitor first verifies a listing.</span></span></label>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{STORE_LABELS[activeStore]} alert conditions</p>
+        <label ref={(node) => { conditionRefs.current[0] = node; }} className={label}>
+          <input type="checkbox" className="mt-1 accent-emerald-400" checked={config.targetEnabled} onChange={(e) => updateConfig("targetEnabled", e.target.checked)} />
+          <span className="flex-1"><span className="block text-sm font-semibold text-slate-100">Target price ({currency})</span>{config.targetEnabled && <span className="mt-3 block"><input aria-label={`${STORE_LABELS[activeStore]} target price in ${currency}`} className={field} type="number" min="0.01" step="0.01" value={config.targetPrice} onChange={(e) => updateConfig("targetPrice", e.target.value)} /></span>}</span>
+        </label>
+        <label ref={(node) => { conditionRefs.current[1] = node; }} className={label}>
+          <input type="checkbox" className="mt-1 accent-emerald-400" checked={config.discountEnabled} onChange={(e) => updateConfig("discountEnabled", e.target.checked)} />
+          <span className="flex-1"><span className="block text-sm font-semibold text-slate-100">Minimum discount</span>{config.discountEnabled && <span className="mt-3 block"><input aria-label={`${STORE_LABELS[activeStore]} minimum discount percentage`} className={field} type="number" min="1" max="100" step="1" value={config.discount} onChange={(e) => updateConfig("discount", e.target.value)} /></span>}</span>
+        </label>
+        <label ref={(node) => { conditionRefs.current[2] = node; }} className={label}>
+          <input type="checkbox" className="mt-1 accent-emerald-400" checked={config.firstEnabled} onChange={(e) => updateConfig("firstEnabled", e.target.checked)} />
+          <span><span className="block text-sm font-semibold text-slate-100">First verified listing</span><span className="mt-1 block text-xs text-slate-400">Alert when {STORE_LABELS[activeStore]} first verifies this listing.</span></span>
+        </label>
         {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/[0.06] p-3 text-sm text-red-300">{error}</p>}
         <footer className="flex justify-end gap-2 pt-2"><button type="button" disabled={busy} onClick={() => animateClose()} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-slate-200">Cancel</button><button disabled={busy} className="rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-[#07110d] disabled:opacity-50">{busy ? "Saving..." : "Save alerts"}</button></footer>
       </form>

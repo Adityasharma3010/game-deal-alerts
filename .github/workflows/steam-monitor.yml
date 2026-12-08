@@ -38,18 +38,27 @@ jobs:
           GAMEPULSE_MONITOR_URL: ${{ secrets.GAMEPULSE_MONITOR_URL }}
           GAMEPULSE_CRON_SECRET: ${{ secrets.GAMEPULSE_CRON_SECRET }}
         run: |
-          set -eu
+          set -u
           base_url="${GAMEPULSE_MONITOR_URL%/}"
           case "$base_url" in
             https://*) ;;
             *) echo "GAMEPULSE_MONITOR_URL must be an HTTPS origin." >&2; exit 1 ;;
           esac
-          curl --silent --show-error --fail-with-body --max-time 240 \
+          http_code=$(curl --silent --show-error --max-time 240 \
+            --output "${RUNNER_TEMP}/steam_response.json" \
+            --write-out "%{http_code}" \
             --request POST \
             --url "${base_url}/api/monitor-steam" \
             --header "Authorization: Bearer ${GAMEPULSE_CRON_SECRET}" \
             --header "Content-Type: application/json" \
-            --data '{}'
+            --data '{}')
+          echo "http_code=${http_code}" >> "$GITHUB_OUTPUT"
+          cat "${RUNNER_TEMP}/steam_response.json"
+          echo ""
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "Steam monitor returned HTTP ${http_code}" >&2
+            exit 1
+          fi
 
       - name: Run Green Man Gaming price monitor
         id: gmg
@@ -58,21 +67,61 @@ jobs:
           GAMEPULSE_MONITOR_URL: ${{ secrets.GAMEPULSE_MONITOR_URL }}
           GAMEPULSE_CRON_SECRET: ${{ secrets.GAMEPULSE_CRON_SECRET }}
         run: |
-          set -eu
+          set -u
           base_url="${GAMEPULSE_MONITOR_URL%/}"
-          curl --silent --show-error --fail-with-body --max-time 240 \
+          http_code=$(curl --silent --show-error --max-time 240 \
+            --output "${RUNNER_TEMP}/gmg_response.json" \
+            --write-out "%{http_code}" \
             --request POST \
             --url "${base_url}/api/monitor-gmg" \
             --header "Authorization: Bearer ${GAMEPULSE_CRON_SECRET}" \
             --header "Content-Type: application/json" \
-            --data '{}'
+            --data '{}')
+          echo "http_code=${http_code}" >> "$GITHUB_OUTPUT"
+          cat "${RUNNER_TEMP}/gmg_response.json"
+          echo ""
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "GMG monitor returned HTTP ${http_code}" >&2
+            exit 1
+          fi
 
       - name: Report monitor failures
         if: always()
         env:
           STEAM_OUTCOME: ${{ steps.steam.outcome }}
+          STEAM_HTTP_CODE: ${{ steps.steam.outputs.http_code }}
           GMG_OUTCOME: ${{ steps.gmg.outcome }}
+          GMG_HTTP_CODE: ${{ steps.gmg.outputs.http_code }}
         run: |
+          node -e '
+            const fs = require("node:fs");
+            const temp = process.env.RUNNER_TEMP;
+            const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+            const readJson = (name) => {
+              try { return JSON.parse(fs.readFileSync(`${temp}/${name}`, "utf8")); }
+              catch { return null; }
+            };
+            const steam = readJson("steam_response.json");
+            const gmg = readJson("gmg_response.json");
+            const lines = ["## GamePulse Price Monitor Summary", ""];
+            const addSection = (label, outcome, httpCode, data) => {
+              lines.push(`### ${label} (${outcome}, HTTP ${httpCode || "N/A"})`);
+              if (!data) {
+                lines.push("- No JSON response body captured.");
+              } else {
+                lines.push(`- Checked: ${data.packagesChecked ?? 0} | Failed: ${data.packagesFailed ?? 0} | Alerts created: ${data.alertEventsCreated ?? 0}`);
+                for (const f of data.failures || []) {
+                  const target = [f.game, f.edition, f.packageId ? `pkg:${f.packageId}` : null, f.region].filter(Boolean).join(" / ");
+                  lines.push(`- **Failed**${target ? ` (${target})` : ""}: ${f.message}`);
+                }
+              }
+              lines.push("");
+            };
+            addSection("Steam", process.env.STEAM_OUTCOME, process.env.STEAM_HTTP_CODE, steam);
+            addSection("Green Man Gaming", process.env.GMG_OUTCOME, process.env.GMG_HTTP_CODE, gmg);
+            if (summaryPath) fs.appendFileSync(summaryPath, lines.join("\n") + "\n");
+            console.log(lines.join("\n"));
+          '
           if [ "$STEAM_OUTCOME" != "success" ] || [ "$GMG_OUTCOME" != "success" ]; then
             echo "Price monitoring failed. Steam: $STEAM_OUTCOME; GMG: $GMG_OUTCOME" >&2
             exit 1

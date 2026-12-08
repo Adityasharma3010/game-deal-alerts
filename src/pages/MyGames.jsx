@@ -8,7 +8,7 @@ import {
 import gsap from "gsap";
 import {
   formatAlertStatus,
-  // formatStores,
+
   getMyTrackedGames,
   removeTrackedGame,
 } from "../services/games";
@@ -24,6 +24,7 @@ function GameCard({ game, onEdit, onRemove, removing }) {
     )
     .join("|");
   const activeRules = game.rules.filter((rule) => rule.enabled);
+  const selectedStores = [...new Set(game.rules.flatMap((rule) => rule.store === "both" ? ["steam", "gmg"] : [rule.store]).filter((store) => store === "steam" || store === "gmg"))];
   const isActive = formatAlertStatus(game.rules) === "Active";
   const price = (value, currency = "INR") =>
     new Intl.NumberFormat("en-IN", {
@@ -222,39 +223,24 @@ function GameCard({ game, onEdit, onRemove, removing }) {
 
       <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-300/10 bg-sky-300/[0.05] px-2.5 py-1.5 text-xs font-medium text-slate-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-            Steam
-          </span>
+          {selectedStores.map((store) => (
+            <span
+              key={store}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+                store === "steam"
+                  ? "border-sky-300/10 bg-sky-300/[0.05] text-sky-200"
+                  : "border-emerald-300/15 bg-emerald-300/[0.05] text-emerald-200"
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${store === "steam" ? "bg-sky-400" : "bg-emerald-400"}`} />
+              {store === "gmg" ? "GMG" : "Steam"}
+            </span>
+          ))}
           <span className="text-xs text-slate-500">
             {activeRules.length} active{" "}
             {activeRules.length === 1 ? "alert" : "alerts"}
           </span>
-          {game.steamPackageId ? (
-            <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300/80">
-              <svg
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                className="h-3.5 w-3.5"
-                aria-hidden="true"
-              >
-                <path
-                  d="m5 10 3.2 3.2L15 6.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="10" cy="10" r="8" />
-              </svg>
-              Edition verified
-            </span>
-          ) : (
-            <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-200/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
-              Verification needed
-            </span>
-          )}
+
         </div>
 
         <div className="mt-4 rounded-xl border border-white/[0.065] bg-black/10 p-3.5 sm:p-4">
@@ -283,6 +269,9 @@ function GameCard({ game, onEdit, onRemove, removing }) {
                     className="inline-flex items-center gap-2 rounded-lg border border-emerald-300/15 bg-emerald-300/[0.055] px-3 py-2 text-[11px] font-bold tracking-[0.015em] text-emerald-100 sm:text-xs"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                    <span className="text-[9px] uppercase tracking-wide text-emerald-300/60">
+                      {rule.store === "gmg" ? "GMG" : rule.store === "steam" ? "Steam" : "Store"}
+                    </span>
                     {thresholdLabel(rule)}
                   </span>
                 ))}
@@ -297,9 +286,9 @@ function GameCard({ game, onEdit, onRemove, removing }) {
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[58%] text-[11px] leading-4 text-slate-500">
-            {game.steamPackageId
-              ? "Watching this verified Steam edition"
-              : "Price checks start after the Steam edition is verified"}
+            {selectedStores.length
+              ? `Monitoring selected stores: ${selectedStores.map((store) => store === "gmg" ? "GMG" : "Steam").join(" + ")}`
+              : "No store monitoring configured"}
           </p>
           <div className="ml-auto flex items-center gap-2">
             <button

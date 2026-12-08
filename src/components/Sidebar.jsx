@@ -6,6 +6,7 @@ const navItems = [
   { icon: "▦", label: "My Games", to: "/my-games" },
   { icon: "↗", label: "Price History", to: "/price-history" },
   { icon: "◷", label: "Alert Activity", to: "/alert-activity" },
+  { icon: "⚙", label: "Settings", to: "/settings" },
 ];
 
 export default function Sidebar() {

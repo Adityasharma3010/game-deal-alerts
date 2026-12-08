@@ -1,8 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { sendPendingAlertEmails } from "./_lib/alert-email.js";
+import { getExpectedRegionCurrency, assertRegionCurrency } from "./_lib/region-currency.js";
 
 const jsonHeaders = { "Cache-Control": "no-store" };
+const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 function isAuthorized(req, secret) {
   const authorization = req.headers.authorization || "";
@@ -18,22 +20,47 @@ function isAuthorized(req, secret) {
   );
 }
 
-async function fetchPackage(packageId) {
+async function fetchWithRetry(url, options, { maxAttempts = 3, baseDelayMs = 400, fetchImpl = fetch } = {}) {
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetchImpl(url, options);
+      if (response.ok || !RETRYABLE_STATUSES.has(response.status) || attempt === maxAttempts) {
+        return response;
+      }
+      lastError = new Error(`Steam returned HTTP ${response.status}`);
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxAttempts) throw error;
+    }
+    const delay = baseDelayMs * Math.pow(2, attempt - 1);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  throw lastError;
+}
+
+export async function fetchPackage(packageId, regionCode, { fetchImpl = fetch } = {}) {
   const url = new URL("https://store.steampowered.com/api/packagedetails");
   url.searchParams.set("packageids", String(packageId));
-  url.searchParams.set("cc", "in");
+  url.searchParams.set("cc", String(regionCode || "IN").toLowerCase());
   url.searchParams.set("l", "english");
 
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(10000),
-  });
+  const response = await fetchWithRetry(
+    url,
+    {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+    },
+    { fetchImpl },
+  );
   if (!response.ok) throw new Error(`Steam returned HTTP ${response.status}`);
 
   const payload = await response.json();
-  const result = payload[String(packageId)];
+  const result = payload?.[String(packageId)];
   if (!result?.success || !result.data) {
-    throw new Error(`Steam could not verify package ${packageId}.`);
+    throw new Error(
+      `Steam could not verify package ${packageId} (Steam returned success=false; the package may have been retired or replaced).`,
+    );
   }
 
   const data = result.data;
@@ -41,8 +68,8 @@ async function fetchPackage(packageId) {
   if (!price) throw new Error(`Steam has no public price for package ${packageId}.`);
 
   const currency = String(price.currency || "").toUpperCase();
-  if (currency !== "INR") {
-    throw new Error(`Steam returned ${currency || "an unknown currency"} for package ${packageId}; INR-only monitoring skipped it.`);
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    throw new Error(`Steam returned an unrecognized currency for package ${packageId}; monitoring skipped it.`);
   }
 
   const finalMinor = Number(price.final);
@@ -79,14 +106,157 @@ async function mapWithConcurrency(items, limit, callback) {
       const index = nextIndex++;
       if (index >= items.length) return;
       try {
-        results[index] = { ok: true, value: await callback(items[index]) };
+        results[index] = { item: items[index], ok: true, value: await callback(items[index]) };
       } catch (error) {
-        results[index] = { ok: false, error };
+        results[index] = { item: items[index], ok: false, error };
       }
     }
   });
   await Promise.all(workers);
   return results;
+}
+
+export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
+  const { data: trackedGames, error: queryError } = await supabase
+    .from("tracked_games")
+    .select(`
+      id, user_id, game_id, edition, steam_package_id, gmg_region_code,
+      game:game_catalog ( id, title, steam_app_id ),
+      alert_rules ( id, store, alert_type, is_enabled )
+    `)
+    .not("steam_package_id", "is", null);
+
+  if (queryError) throw queryError;
+
+  const eligibleGames = (trackedGames || []).filter((game) =>
+    (game.alert_rules || []).some(
+      (rule) => rule.is_enabled && ["steam", "both"].includes(rule.store),
+    ),
+  );
+  const packageMap = new Map();
+  for (const game of eligibleGames) {
+    const packageId = Number(game.steam_package_id);
+    if (!Number.isSafeInteger(packageId) || packageId <= 0 || !game.game?.id) continue;
+    const regionCode = String(game.gmg_region_code || "IN").toUpperCase();
+    const key = `${game.game.id}:${packageId}:${regionCode}`;
+    if (!packageMap.has(key)) packageMap.set(key, {
+      key,
+      gameId: game.game.id,
+      gameTitle: game.game.title,
+      steamAppId: game.game.steam_app_id,
+      packageId,
+      regionCode,
+      edition: game.edition,
+    });
+  }
+
+  const packages = [...packageMap.values()];
+  const results = await mapWithConcurrency(packages, 4, async (item) => {
+    const [price, expectedCurrency] = await Promise.all([
+      fetchPackage(item.packageId, item.regionCode, { fetchImpl }),
+      getExpectedRegionCurrency(supabase, item.regionCode),
+    ]);
+    assertRegionCurrency(item.regionCode, price.currency, expectedCurrency, "Steam");
+    const productUrl = `https://store.steampowered.com/app/${item.steamAppId}/?packageid=${item.packageId}`;
+
+    const { data: existing, error: existingError } = await supabase
+      .from("store_products")
+      .select("id,is_verified")
+      .eq("store", "steam")
+      .eq("game_id", item.gameId)
+      .eq("steam_package_id", item.packageId)
+      .eq("region_code", item.regionCode)
+      .maybeSingle();
+    if (existingError) throw existingError;
+    const isFirstListing = !existing?.is_verified;
+
+    const productPayload = {
+      game_id: item.gameId,
+      store: "steam",
+      product_url: productUrl,
+      product_title: price.name || item.gameTitle,
+      edition: item.edition,
+      steam_package_id: item.packageId,
+      region_code: item.regionCode,
+      currency: price.currency,
+      is_verified: true,
+      last_checked_at: new Date().toISOString(),
+    };
+
+    const { data: product, error: persistError } = existing?.id
+      ? await supabase
+          .from("store_products")
+          .update(productPayload)
+          .eq("id", existing.id)
+          .select("id")
+          .single()
+      : await supabase
+          .from("store_products")
+          .insert(productPayload)
+          .select("id")
+          .single();
+    if (persistError) throw persistError;
+
+    const { data: recorded, error: recordError } = await supabase.rpc(
+      "process_steam_price_snapshot",
+      {
+        p_store_product_id: product.id,
+        p_price: price.currentPrice,
+        p_original_price: price.originalPrice,
+        p_discount_percent: price.discountPercent,
+        p_is_first_listing: isFirstListing,
+      },
+    );
+    if (recordError) throw recordError;
+
+    return {
+      packageId: item.packageId,
+      game: item.gameTitle,
+      edition: item.edition,
+      region: item.regionCode,
+      currency: price.currency,
+      price: price.currentPrice,
+      discountPercent: price.discountPercent,
+      eventsCreated: Number(recorded?.eventsCreated || 0),
+    };
+  });
+
+  const successful = results.filter((result) => result?.ok);
+  const failed = results.filter((result) => result && !result.ok);
+  const eventsCreated = successful.reduce((sum, result) => sum + result.value.eventsCreated, 0);
+  let emailDelivery;
+  try {
+    emailDelivery = await sendPendingAlertEmails(supabase);
+  } catch (emailError) {
+    console.error("Pending alert email delivery failed:", emailError.message);
+    emailDelivery = { attempted: 0, sent: 0, failed: 1, skipped: false };
+  }
+
+  if (failed.length) {
+    console.error("Some Steam packages could not be checked:", failed.map((result) => result.error?.message));
+  }
+
+  return {
+    status: failed.length ? 502 : 200,
+    body: {
+      success: failed.length === 0,
+      checkedAt: new Date().toISOString(),
+      eligibleTrackedEditions: eligibleGames.length,
+      packagesChecked: successful.length,
+      packagesFailed: failed.length,
+      alertEventsCreated: eventsCreated,
+      emailDelivery,
+      skippedWithoutPackageId: (trackedGames || []).filter((game) => !game.steam_package_id).length,
+      results: successful.map((result) => result.value),
+      failures: failed.map((result) => ({
+        packageId: result.item?.packageId ?? null,
+        game: result.item?.gameTitle ?? null,
+        edition: result.item?.edition ?? null,
+        region: result.item?.regionCode ?? null,
+        message: result.error?.message || "Unknown package error",
+      })),
+    },
+  };
 }
 
 export default async function handler(req, res) {
@@ -113,117 +283,8 @@ export default async function handler(req, res) {
   });
 
   try {
-    const { data: trackedGames, error: queryError } = await supabase
-      .from("tracked_games")
-      .select(`
-        id, user_id, game_id, edition, steam_package_id,
-        game:game_catalog ( id, title, steam_app_id ),
-        alert_rules ( id, store, alert_type, is_enabled )
-      `)
-      .not("steam_package_id", "is", null);
-
-    if (queryError) throw queryError;
-
-    const eligibleGames = (trackedGames || []).filter((game) =>
-      (game.alert_rules || []).some(
-        (rule) => rule.is_enabled && ["steam", "both"].includes(rule.store),
-      ),
-    );
-    const packageMap = new Map();
-    for (const game of eligibleGames) {
-      const packageId = Number(game.steam_package_id);
-      if (!Number.isSafeInteger(packageId) || packageId <= 0 || !game.game?.id) continue;
-      const key = `${game.game.id}:${packageId}`;
-      if (!packageMap.has(key)) packageMap.set(key, {
-        key,
-        gameId: game.game.id,
-        gameTitle: game.game.title,
-        steamAppId: game.game.steam_app_id,
-        packageId,
-        edition: game.edition,
-      });
-    }
-
-    const packages = [...packageMap.values()];
-    const results = await mapWithConcurrency(packages, 4, async (item) => {
-      const price = await fetchPackage(item.packageId);
-      const productUrl = `https://store.steampowered.com/app/${item.steamAppId}/?packageid=${item.packageId}`;
-
-      const { data: existing, error: existingError } = await supabase
-        .from("store_products")
-        .select("id,is_verified")
-        .eq("store", "steam")
-        .eq("game_id", item.gameId)
-        .eq("steam_package_id", item.packageId)
-        .maybeSingle();
-      if (existingError) throw existingError;
-      const isFirstListing = !existing?.is_verified;
-
-      const { data: product, error: upsertError } = await supabase
-        .from("store_products")
-        .upsert({
-          game_id: item.gameId,
-          store: "steam",
-          product_url: productUrl,
-          product_title: price.name || item.gameTitle,
-          edition: item.edition,
-          steam_package_id: item.packageId,
-          currency: "INR",
-          is_verified: true,
-          last_checked_at: new Date().toISOString(),
-        }, { onConflict: "store,game_id,steam_package_id" })
-        .select("id")
-        .single();
-      if (upsertError) throw upsertError;
-
-      const { data: recorded, error: recordError } = await supabase.rpc(
-        "process_steam_price_snapshot",
-        {
-          p_store_product_id: product.id,
-          p_price: price.currentPrice,
-          p_original_price: price.originalPrice,
-          p_discount_percent: price.discountPercent,
-          p_is_first_listing: isFirstListing,
-        },
-      );
-      if (recordError) throw recordError;
-
-      return {
-        packageId: item.packageId,
-        game: item.gameTitle,
-        price: price.currentPrice,
-        discountPercent: price.discountPercent,
-        eventsCreated: Number(recorded?.eventsCreated || 0),
-      };
-    });
-
-    const successful = results.filter((result) => result?.ok);
-    const failed = results.filter((result) => result && !result.ok);
-    const eventsCreated = successful.reduce((sum, result) => sum + result.value.eventsCreated, 0);
-    let emailDelivery = { attempted: 0, sent: 0, failed: 0, skipped: true };
-    try {
-      emailDelivery = await sendPendingAlertEmails(supabase);
-    } catch (emailError) {
-      console.error("Pending alert email delivery failed:", emailError.message);
-      emailDelivery = { attempted: 0, sent: 0, failed: 1, skipped: false };
-    }
-
-    if (failed.length) {
-      console.error("Some Steam packages could not be checked:", failed.map((result) => result.error?.message));
-    }
-
-    return res.status(failed.length ? 502 : 200).json({
-      success: failed.length === 0,
-      checkedAt: new Date().toISOString(),
-      eligibleTrackedEditions: eligibleGames.length,
-      packagesChecked: successful.length,
-      packagesFailed: failed.length,
-      alertEventsCreated: eventsCreated,
-      emailDelivery,
-      skippedWithoutPackageId: (trackedGames || []).filter((game) => !game.steam_package_id).length,
-      results: successful.map((result) => result.value),
-      failures: failed.map((result) => ({ message: result.error?.message || "Unknown package error" })),
-    });
+    const { status, body } = await runSteamMonitor(supabase);
+    return res.status(status).json(body);
   } catch (error) {
     console.error("Steam monitor failed:", error);
     return res.status(500).json({ error: "Steam monitoring failed. Check server logs for details." });

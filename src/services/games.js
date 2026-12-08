@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { getRegion } from "./regions";
 
 export async function searchSteamGames(query) {
   const response = await fetch(
@@ -73,32 +74,46 @@ export async function saveTrackedGame({
   return data;
 }
 
-export async function updateTrackedGameRules(trackedGameId, rules) {
-  const { data: existing, error: readError } = await supabase
-    .from("alert_rules").select("id, alert_type, store").eq("tracked_game_id", trackedGameId);
+export async function updateTrackedGameRules(trackedGameId, rulesByStore) {
+  const [{ data: existing, error: readError }, { data: trackedGame, error: gameReadError }] = await Promise.all([
+    supabase.from("alert_rules").select("id, alert_type, store").eq("tracked_game_id", trackedGameId),
+    supabase.from("tracked_games").select("gmg_region_code").eq("id", trackedGameId).single(),
+  ]);
   if (readError) throw readError;
+  if (gameReadError) throw gameReadError;
 
-  const desiredTypes = new Set(rules.map((rule) => rule.type));
-  for (const rule of existing ?? []) {
-    if (!desiredTypes.has(rule.alert_type)) {
-      const { error } = await supabase.from("alert_rules").delete().eq("id", rule.id);
-      if (error) throw error;
-    }
-  }
+  const ruleCurrency = getRegion(trackedGame.gmg_region_code)?.currency;
+  if (!ruleCurrency) throw new Error("This game's region has no configured currency. Update its region before editing price alerts.");
 
-  // Preserve the stores chosen when this edition was added. Each store keeps its own rule row.
-  const stores = [...new Set((existing ?? []).map((rule) => rule.store).filter(Boolean))];
-  if (!stores.length) stores.push("steam");
+  const expandStore = (store) => store === "both" ? ["steam", "gmg"] : [store];
+  const stores = [...new Set((existing ?? []).flatMap((rule) => expandStore(rule.store)).filter((store) => ["steam", "gmg"].includes(store)))];
+  if (!stores.length) throw new Error("No monitored stores were found for this game.");
+
   for (const store of stores) {
-    for (const rule of rules) {
+    const desiredRules = Array.isArray(rulesByStore?.[store]) ? rulesByStore[store] : [];
+    const existingForStore = (existing ?? []).filter((rule) => expandStore(rule.store).includes(store));
+    const desiredTypes = new Set(desiredRules.map((rule) => rule.type));
+
+    for (const current of existingForStore) {
+      // A legacy "both" row is replaced with independent per-store rows.
+      if (current.store === "both" || !desiredTypes.has(current.alert_type)) {
+        const { error } = await supabase.from("alert_rules").delete().eq("id", current.id);
+        if (error) throw error;
+      }
+    }
+
+    for (const rule of desiredRules) {
       const payload = {
-        tracked_game_id: trackedGameId, store, alert_type: rule.type,
+        tracked_game_id: trackedGameId,
+        store,
+        alert_type: rule.type,
         target_price: rule.type === "target_price" ? Number(rule.targetPrice) : null,
         minimum_discount: rule.type === "minimum_discount" ? Number(rule.minimumDiscount) : null,
-        currency: "INR", is_enabled: rule.enabled !== false,
+        currency: ruleCurrency,
+        is_enabled: true,
         notify_on_first_listing: rule.type === "first_listing",
       };
-      const current = (existing ?? []).find((item) => item.alert_type === rule.type && item.store === store);
+      const current = existingForStore.find((item) => item.store === store && item.alert_type === rule.type);
       const result = current
         ? await supabase.from("alert_rules").update(payload).eq("id", current.id)
         : await supabase.from("alert_rules").insert(payload);
