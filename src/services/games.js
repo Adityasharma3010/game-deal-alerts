@@ -79,7 +79,7 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore) {
 
   for (const store of stores) {
     const desiredRules = Array.isArray(rulesByStore?.[store]) ? rulesByStore[store] : [];
-    const existingForStore = (existing ?? []).filter((rule) => expandStore(rule.store).includes(store));
+    const existingForStore = (existing ?? []).filter((rule) => rule.store === store || rule.store === "both");
     const desiredTypes = new Set(desiredRules.map((rule) => rule.type));
 
     for (const current of existingForStore) {
