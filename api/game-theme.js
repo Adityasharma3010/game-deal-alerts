@@ -265,11 +265,22 @@ export default async function handler(req, res) {
 
     let theme = await findVerifiedTheme(queries, cleaned);
 
-    // Franchise fallback only for long subtitled games (4+ words, e.g. "SWORD ART ONLINE Fractured Daydream")
-    const titleWords = cleaned.split(/\s+/).filter(Boolean);
-    if (!theme.previewUrl && titleWords.length >= 4) {
-      const baseTitle = titleWords.slice(0, 3).join(" ");
-      theme = await findVerifiedTheme([`${baseTitle} original soundtrack`], baseTitle);
+    // Franchise fallback for subtitled games (e.g. "STAR WARS: Galactic Racer" or "SWORD ART ONLINE Fractured Daydream")
+    if (!theme.previewUrl) {
+      const colonSplit = cleaned.split(/\s*[:\-–—]\s*/)[0]?.trim();
+      const titleWords = cleaned.split(/\s+/).filter(Boolean);
+      const baseTitle =
+        colonSplit && colonSplit.length >= 4 && colonSplit !== cleaned
+          ? colonSplit
+          : titleWords.length >= 4
+            ? titleWords.slice(0, 3).join(" ")
+            : "";
+      if (baseTitle) {
+        theme = await findVerifiedTheme(
+          [`${baseTitle} original soundtrack`, `${baseTitle} main theme`],
+          baseTitle,
+        );
+      }
     }
 
     res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
