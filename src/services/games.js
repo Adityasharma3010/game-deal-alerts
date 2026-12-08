@@ -15,9 +15,10 @@ export async function searchSteamGames(query) {
   return payload.games ?? [];
 }
 
-export async function getSteamGameDetails(steamAppId) {
+export async function getSteamGameDetails(steamAppId, regionCode = "IN") {
+  const cc = String(regionCode || "IN").trim().toUpperCase();
   const response = await fetch(
-    `/api/steam-details?appid=${encodeURIComponent(steamAppId)}`,
+    `/api/steam-details?appid=${encodeURIComponent(steamAppId)}&cc=${encodeURIComponent(cc)}`,
   );
 
   const payload = await response.json();

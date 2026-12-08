@@ -1,3 +1,85 @@
+import { getRegionCurrencyCode } from "./_lib/region-currency.js";
+
+function decodeHtml(value) {
+  return String(value || "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (match, code) => {
+      const parsed = Number(code);
+      return Number.isFinite(parsed) ? String.fromCodePoint(parsed) : match;
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (match, code) => {
+      const parsed = Number.parseInt(code, 16);
+      return Number.isFinite(parsed) ? String.fromCodePoint(parsed) : match;
+    });
+}
+
+function stripHtml(value) {
+  return decodeHtml(
+    String(value || "")
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/<\/(?:div|p|li)>/gi, " ")
+      .replace(/<[^>]*>/g, " "),
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parsePriceText(value) {
+  const clean = stripHtml(value);
+  // Match formatted numbers like 4,299 | 59.99 | 59,99 | 1 299,00 | 1.299,99
+  const match = clean.match(/(\d+(?:[.,\s]\d{3})*(?:[.,]\d{1,2})?)/);
+  if (!match) return null;
+  let token = match[1].replace(/\s+/g, "");
+  if (/,\d{1,2}$/.test(token) && !/\.\d{1,2}$/.test(token)) {
+    token = token.replace(/\./g, "").replace(",", ".");
+  } else {
+    token = token.replace(/,/g, "");
+  }
+  const amount = Number(token);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
+export function parsePackageOption(optionText, currency = "INR") {
+  const raw = typeof optionText === "string" ? optionText : "";
+  const originalPriceMatch = raw.match(
+    /<span\b[^>]*class\s*=\s*["'][^"']*\bdiscount_original_price\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i,
+  );
+  const originalPrice = originalPriceMatch
+    ? parsePriceText(originalPriceMatch[1])
+    : null;
+
+  const withoutOriginalPrice = raw.replace(
+    /<span\b[^>]*class\s*=\s*["'][^"']*\bdiscount_original_price\b[^"']*["'][^>]*>[\s\S]*?<\/span>/gi,
+    " ",
+  );
+
+  const cleanText = stripHtml(withoutOriginalPrice);
+  const currentPrice = parsePriceText(cleanText);
+  // Strip trailing " - <currency/symbol><price>" or "<price><symbol>" from option_text
+  const label = cleanText
+    .replace(/\s*[-–—:|]\s*(?:[^\d\s]{1,5}\s*)?\d[\d.,\s]*[^\w\s]*\s*$/u, "")
+    .replace(/\s*[-–—:|]\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return {
+    label: label || cleanText,
+    currentPrice,
+    originalPrice:
+      originalPrice !== null &&
+      currentPrice !== null &&
+      originalPrice > currentPrice
+        ? originalPrice
+        : null,
+    currency,
+  };
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -7,15 +89,20 @@ export default async function handler(req, res) {
   }
 
   const appId = Number(req.query?.appid);
-
   if (!Number.isSafeInteger(appId) || appId <= 0) {
     return res.status(400).json({ error: "A valid Steam app ID is required." });
   }
 
+  const rawRegion = String(req.query?.cc || "IN").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(rawRegion)) {
+    return res.status(400).json({ error: "A valid two-letter region code is required." });
+  }
+  const regionCurrency = getRegionCurrencyCode(rawRegion) || "INR";
+
   try {
     const url = new URL("https://store.steampowered.com/api/appdetails");
     url.searchParams.set("appids", String(appId));
-    url.searchParams.set("cc", "in");
+    url.searchParams.set("cc", rawRegion.toLowerCase());
     url.searchParams.set("l", "english");
 
     const response = await fetch(url, {
@@ -48,76 +135,8 @@ export default async function handler(req, res) {
       });
     }
 
-    function decodeHtml(value) {
-      return String(value || "")
-        .replace(/&nbsp;/gi, " ")
-        .replace(/&amp;/gi, "&")
-        .replace(/&lt;/gi, "<")
-        .replace(/&gt;/gi, ">")
-        .replace(/&quot;/gi, '"')
-        .replace(/&#39;|&apos;/gi, "'")
-        .replace(/&#(\d+);/g, (match, code) => {
-          const parsed = Number(code);
-          return Number.isFinite(parsed) ? String.fromCodePoint(parsed) : match;
-        })
-        .replace(/&#x([0-9a-f]+);/gi, (match, code) => {
-          const parsed = Number.parseInt(code, 16);
-          return Number.isFinite(parsed) ? String.fromCodePoint(parsed) : match;
-        });
-    }
-
-    function stripHtml(value) {
-      return decodeHtml(
-        String(value || "")
-          .replace(/<br\s*\/?>/gi, " ")
-          .replace(/<\/(?:div|p|li)>/gi, " ")
-          .replace(/<[^>]*>/g, " "),
-      )
-        .replace(/\s+/g, " ")
-        .trim();
-    }
-
-    function parseInrPrice(value) {
-      const match = stripHtml(value).match(/₹\s*([\d,]+(?:\.\d{1,2})?)/);
-      if (!match) return null;
-      const amount = Number(match[1].replace(/,/g, ""));
-      return Number.isFinite(amount) && amount >= 0 ? amount : null;
-    }
-
-    function parsePackageOption(optionText) {
-      const raw = typeof optionText === "string" ? optionText : "";
-      const originalPriceMatch = raw.match(
-        /<span\b[^>]*class\s*=\s*["'][^"']*\bdiscount_original_price\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i,
-      );
-      const originalPrice = originalPriceMatch
-        ? parseInrPrice(originalPriceMatch[1])
-        : null;
-
-      const withoutOriginalPrice = raw.replace(
-        /<span\b[^>]*class\s*=\s*["'][^"']*\bdiscount_original_price\b[^"']*["'][^>]*>[\s\S]*?<\/span>/gi,
-        " ",
-      );
-
-      const cleanText = stripHtml(withoutOriginalPrice);
-      const currentPrice = parseInrPrice(cleanText);
-      const label = cleanText
-        .replace(/₹\s*[\d,]+(?:\.\d{1,2})?/g, " ")
-        .replace(/\s*[-–—:|]\s*$/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-
-      return {
-        label,
-        currentPrice,
-        originalPrice:
-          originalPrice !== null &&
-          currentPrice !== null &&
-          originalPrice > currentPrice
-            ? originalPrice
-            : null,
-        currency: "INR",
-      };
-    }
+    const detectedCurrency = String(data.price_overview?.currency || "").trim().toUpperCase();
+    const effectiveCurrency = /^[A-Z]{3}$/.test(detectedCurrency) ? detectedCurrency : regionCurrency;
 
     const editions = [];
     const seenPackageIds = new Set();
@@ -129,12 +148,12 @@ export default async function handler(req, res) {
         const cleanedText = stripHtml(rawLabel);
 
         // Do not list monthly payment-plan entries as separate editions.
-        if (/₹\s*[\d,.]+\s*\/\s*month/i.test(cleanedText)) {
+        if (/\/\s*month/i.test(cleanedText)) {
           continue;
         }
 
         const packageId = Number(sub.packageid);
-        const parsed = parsePackageOption(rawLabel);
+        const parsed = parsePackageOption(rawLabel, effectiveCurrency);
 
         if (
           !parsed.label ||
@@ -164,11 +183,13 @@ export default async function handler(req, res) {
         packageId: null,
         currentPrice: null,
         originalPrice: null,
-        currency: "INR",
+        currency: effectiveCurrency,
       });
     }
 
     return res.status(200).json({
+      regionCode: rawRegion,
+      currency: effectiveCurrency,
       game: {
         steamAppId: appId,
         title: data.name,

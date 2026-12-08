@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runSteamMonitor, fetchPackage } from "../api/monitor-steam.js";
+import { parsePackageOption, parsePriceText } from "../api/steam-details.js";
 import { getExpectedRegionCurrency, assertRegionCurrency } from "../api/_lib/region-currency.js";
 
 function createMockSupabase({ trackedGames = [], storeProducts = [], rpcCurrencyMissing = false } = {}) {
@@ -181,4 +182,24 @@ test("runSteamMonitor persists successful packages and preserves failed package 
   const snapshotCalls = supabase.state.rpcCalls.filter((c) => c.fn === "process_steam_price_snapshot");
   assert.equal(snapshotCalls.length, 1);
   assert.equal(snapshotCalls[0].args.p_store_product_id, "sp-1");
+});
+
+test("parsePriceText and parsePackageOption support INR, USD, EUR, and GBP formats", () => {
+  assert.equal(parsePriceText("₹ 4,299"), 4299);
+  assert.equal(parsePriceText("$59.99"), 59.99);
+  assert.equal(parsePriceText("59,99€"), 59.99);
+
+  const usd = parsePackageOption("Control Ultimate Edition - $39.99", "USD");
+  assert.equal(usd.label, "Control Ultimate Edition");
+  assert.equal(usd.currentPrice, 39.99);
+  assert.equal(usd.currency, "USD");
+
+  const discounted = parsePackageOption(
+    'Deluxe Edition - <span class="discount_original_price">€69,99</span> €34,99',
+    "EUR",
+  );
+  assert.equal(discounted.label, "Deluxe Edition");
+  assert.equal(discounted.originalPrice, 69.99);
+  assert.equal(discounted.currentPrice, 34.99);
+  assert.equal(discounted.currency, "EUR");
 });

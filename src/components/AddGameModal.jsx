@@ -189,7 +189,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     }
   }
 
-  async function handleSelectGame(game) {
+  async function handleSelectGame(game, targetRegion = regionCode) {
     transitionLayout(() => {
       setSelectedGame(null);
       setEditions([]);
@@ -199,7 +199,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     });
 
     try {
-      const details = await getSteamGameDetails(game.steamAppId);
+      const details = await getSteamGameDetails(game.steamAppId, targetRegion);
 
       transitionLayout(() => {
         setSelectedGame({
@@ -514,7 +514,20 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 <div className="space-y-2 rounded-lg border border-white/[0.07] p-3">
                   <div>
                     <label htmlFor="game-region" className="mb-1 block text-sm font-medium text-slate-200">Storefront region for this game</label>
-                    <select id="game-region" className={fieldClass} value={regionCode} disabled={regionLoading} onChange={(event) => setRegionCode(event.target.value)} required>
+                    <select
+                      id="game-region"
+                      className={fieldClass}
+                      value={regionCode}
+                      disabled={regionLoading || loadingDetails}
+                      onChange={(event) => {
+                        const nextRegion = event.target.value;
+                        setRegionCode(nextRegion);
+                        if (selectedGame) {
+                          void handleSelectGame(selectedGame, nextRegion);
+                        }
+                      }}
+                      required
+                    >
                       {SUPPORTED_REGIONS.map((region) => <option key={region.code} value={region.code}>{region.name} ({region.code}) — {region.currency}</option>)}
                     </select>
                     <p className="mt-1 text-xs leading-5 text-slate-500">Select the Steam storefront region for this game. It overrides your account default for this game only.</p>

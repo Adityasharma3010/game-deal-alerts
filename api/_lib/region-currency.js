@@ -1,4 +1,4 @@
-const REGION_CURRENCY_FALLBACK = Object.freeze({
+export const REGION_CURRENCY_MAP = Object.freeze({
   IN: "INR", US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD",
   JP: "JPY", CN: "CNY", KR: "KRW", CH: "CHF", BR: "BRL", MX: "MXN",
   SG: "SGD", HK: "HKD", TW: "TWD", PL: "PLN", SE: "SEK", NO: "NOK",
@@ -8,6 +8,13 @@ const REGION_CURRENCY_FALLBACK = Object.freeze({
   PT: "EUR", SK: "EUR", SI: "EUR", EE: "EUR", LV: "EUR", LT: "EUR",
   MT: "EUR",
 });
+
+export function getRegionCurrencyCode(regionCode) {
+  const region = String(regionCode || "").trim().toUpperCase();
+  return REGION_CURRENCY_MAP[region] || null;
+}
+
+const REGION_CURRENCY_FALLBACK = REGION_CURRENCY_MAP;
 
 /**
  * Resolve the expected storefront currency from the database's canonical
