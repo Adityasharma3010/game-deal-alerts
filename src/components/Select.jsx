@@ -52,6 +52,8 @@ export default function Select({
   options = [],
   placeholder = "Select an option",
   disabled = false,
+  searchable = false,
+  searchPlaceholder = "Search...",
   ariaLabel,
   name,
 }) {
@@ -59,10 +61,18 @@ export default function Select({
   const listboxId = `${generatedId}-listbox`;
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
+  const searchInputRef = useRef(null);
   const optionRefs = useRef([]);
   const [open, setOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [position, setPosition] = useState(null);
+
+  const visibleOptions = searchable && searchQuery.trim()
+    ? options.filter((opt) =>
+        String(opt.label || "").toLowerCase().includes(searchQuery.trim().toLowerCase()),
+      )
+    : options;
 
   const selectedIndex = Math.max(
     0,
@@ -132,13 +142,17 @@ export default function Select({
   }, [open, listboxId]);
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    if (searchable) {
+      searchInputRef.current?.focus();
+    } else {
       optionRefs.current[activeIndex]?.focus();
     }
-  }, [open, activeIndex]);
+  }, [open, activeIndex, searchable]);
 
   function openMenu(index = selectedIndex) {
     if (disabled || !options.length) return;
+    setSearchQuery("");
     setActiveIndex(Math.min(Math.max(index, 0), options.length - 1));
     setOpen(true);
   }
@@ -146,25 +160,27 @@ export default function Select({
   function chooseOption(option) {
     onChange(option.value);
     setOpen(false);
+    setSearchQuery("");
     triggerRef.current?.focus();
   }
 
   function handleOptionKeyDown(event, index) {
+    if (!visibleOptions.length) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex((index + 1) % options.length);
+      setActiveIndex((index + 1) % visibleOptions.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex((index - 1 + options.length) % options.length);
+      setActiveIndex((index - 1 + visibleOptions.length) % visibleOptions.length);
     } else if (event.key === "Home") {
       event.preventDefault();
       setActiveIndex(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      setActiveIndex(options.length - 1);
+      setActiveIndex(visibleOptions.length - 1);
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      chooseOption(options[index]);
+      chooseOption(visibleOptions[index]);
     } else if (event.key === "Tab") {
       setOpen(false);
     }
@@ -243,7 +259,25 @@ export default function Select({
                 : { bottom: window.innerHeight - position.top }),
             }}
           >
-            {options.map((option, index) => {
+            {searchable && (
+              <div className="sticky top-0 z-10 border-b border-[var(--gp-border)] bg-[var(--gp-surface)] pb-2 pt-0.5">
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setActiveIndex(0);
+                  }}
+                  placeholder={searchPlaceholder}
+                  className="gp-input h-9 w-full px-3 text-xs"
+                />
+              </div>
+            )}
+            {visibleOptions.length === 0 ? (
+              <p className="gp-select-empty">No matching games found.</p>
+            ) : (
+              visibleOptions.map((option, index) => {
               const selected = String(option.value) === String(value);
               const active = index === activeIndex;
               return (
@@ -286,7 +320,8 @@ export default function Select({
                   )}
                 </button>
               );
-            })}
+            })
+            )}
           </div>,
           document.body,
         )}

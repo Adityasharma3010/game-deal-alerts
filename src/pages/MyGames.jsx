@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import gsap from "gsap";
+import Hls from "hls.js";
 import {
   formatAlertStatus,
 
@@ -14,17 +15,222 @@ import {
 } from "../services/games";
 import AddGameModal from "../components/AddGameModal";
 import EditGameAlertsModal from "../components/EditGameAlertsModal";
+import GamePagination from "../components/GamePagination";
+import HudSkeleton from "../components/HudSkeleton";
+import { TiltCard, TypewriterText } from "../components/MotionPrimitives";
+import { useLanguage } from "../context/LanguageContext";
+import { localizeGameTitle } from "../i18n/translations";
 
-function GameCard({ game, onEdit, onRemove, removing }) {
+const GAMES_PAGE_SIZE = 6;
+const mediaCache = new Map();
+const themeCache = new Map();
+
+function ThemeAudioPlayer({ src, playing, onBlocked, onPlayingChange, onError }) {
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !src) {
+      onPlayingChange?.(false);
+      return undefined;
+    }
+    if (playing) {
+      audio.volume = 0.35;
+      const promise = audio.play();
+      if (promise?.catch) {
+        promise.catch((err) => {
+          onPlayingChange?.(false);
+          if (err?.name === "NotAllowedError") onBlocked?.(true);
+        });
+      }
+    } else {
+      audio.pause();
+      onPlayingChange?.(false);
+    }
+    return () => {
+      audio.pause();
+      onPlayingChange?.(false);
+    };
+  }, [src, playing, onBlocked, onPlayingChange]);
+
+  if (!src) return null;
+  return (
+    <audio
+      ref={audioRef}
+      src={src}
+      loop
+      preload="auto"
+      onPlay={() => onPlayingChange?.(true)}
+      onPause={() => onPlayingChange?.(false)}
+      onError={() => {
+        onPlayingChange?.(false);
+        onError?.();
+      }}
+    />
+  );
+}
+
+function SteamTrailerVideo({ hlsUrl, trailerUrl, poster, soundOn = true, onBlocked }) {
+  const videoRef = useRef(null);
+  const soundOnRef = useRef(soundOn);
+  const onBlockedRef = useRef(onBlocked);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+    let hls;
+
+    const startPlayback = () => {
+      const wantSound = soundOnRef.current;
+      video.volume = 0.32;
+      video.muted = !wantSound;
+      video.play().catch((err) => {
+        if (wantSound && err?.name === "NotAllowedError") onBlockedRef.current?.(true);
+        video.muted = true;
+        video.play().catch(() => {});
+      });
+    };
+
+    if (hlsUrl) {
+      if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = hlsUrl;
+        startPlayback();
+      } else if (Hls.isSupported()) {
+        hls = new Hls({ enableWorker: true, startLevel: 0 });
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, startPlayback);
+      }
+    } else if (trailerUrl) {
+      video.src = trailerUrl;
+      startPlayback();
+    }
+
+    return () => {
+      if (hls) hls.destroy();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [hlsUrl, trailerUrl]);
+
+  useEffect(() => {
+    soundOnRef.current = soundOn;
+    onBlockedRef.current = onBlocked;
+    const video = videoRef.current;
+    if (!video) return;
+    video.volume = 0.32;
+    video.muted = !soundOn;
+    if (soundOn && video.paused) {
+      video.play().catch((err) => {
+        if (err?.name === "NotAllowedError") onBlocked?.(true);
+      });
+    }
+  }, [soundOn, onBlocked]);
+
+  return (
+    <video
+      ref={videoRef}
+      poster={poster || undefined}
+      muted={!soundOn}
+      autoPlay
+      loop
+      playsInline
+      className="absolute inset-0 h-full w-full object-cover object-center"
+    />
+  );
+}
+
+function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
   const cardRef = useRef(null);
+  const [hovered, setHovered] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [ostMuted, setOstMuted] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [media, setMedia] = useState(() => (game.steamAppId ? mediaCache.get(game.steamAppId) || null : null));
+  const [themeAudio, setThemeAudio] = useState(() => (game.title ? themeCache.get(game.title) || null : null));
+  const [shotIdx, setShotIdx] = useState(0);
+  const [ostTrackIdx, setOstTrackIdx] = useState(0);
+  const [ostActuallyPlaying, setOstActuallyPlaying] = useState(false);
+
+  const ostTracks = themeAudio?.tracks?.length
+    ? themeAudio.tracks
+    : themeAudio?.previewUrl
+      ? [{ previewUrl: themeAudio.previewUrl, trackName: themeAudio.trackName, artistName: themeAudio.artistName }]
+      : [];
+  const activeOst = ostTracks.length ? ostTracks[ostTrackIdx % ostTracks.length] : null;
+
+  const hasTrailer = Boolean(media?.hlsUrl || media?.trailerUrl);
+  const shouldPlayOst = hovered && !ostMuted && (!hasTrailer || !soundOn);
+
+  useEffect(() => {
+    const onUnlock = () => setAudioBlocked(false);
+    window.addEventListener("gp-audio-unlock", onUnlock);
+    return () => window.removeEventListener("gp-audio-unlock", onUnlock);
+  }, []);
+
+  const handleAudioBlocked = useCallback((blocked) => {
+    setAudioBlocked(blocked);
+    if (blocked) {
+      window.dispatchEvent(new CustomEvent("gp-audio-blocked"));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hovered || !game.steamAppId || media) return undefined;
+    let active = true;
+    fetch(`/api/steam-media?appId=${encodeURIComponent(game.steamAppId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!active || !payload) return;
+        mediaCache.set(game.steamAppId, payload);
+        setMedia(payload);
+      })
+      .catch(() => { /* fallback to static artwork */ });
+    return () => { active = false; };
+  }, [hovered, game.steamAppId, media]);
+
+  useEffect(() => {
+    if (!hovered || !game.title || themeAudio) return undefined;
+    let active = true;
+    fetch(`/api/game-theme?title=${encodeURIComponent(game.title)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!active || !payload) return;
+        themeCache.set(game.title, payload);
+        setThemeAudio(payload);
+      })
+      .catch(() => { /* ignore theme lookup errors */ });
+    return () => { active = false; };
+  }, [hovered, game.title, themeAudio]);
+
+  useEffect(() => {
+    const hasTrailer = Boolean(media?.hlsUrl || media?.trailerUrl);
+    if (!hovered || hasTrailer || !media?.screenshots?.length) return undefined;
+    const timer = setInterval(() => {
+      setShotIdx((prev) => (prev + 1) % media.screenshots.length);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [hovered, media]);
   const rulesSignature = game.rules
     .map(
       (rule) =>
         `${rule.id || rule.type}:${rule.enabled}:${rule.targetPrice ?? ""}:${rule.minimumDiscount ?? ""}`,
     )
     .join("|");
-  const activeRules = game.rules.filter((rule) => rule.enabled);
-  const selectedStores = [...new Set(game.rules.flatMap((rule) => rule.store === "both" ? ["steam", "gmg"] : [rule.store]).filter((store) => store === "steam" || store === "gmg"))];
+  const activeRules = (() => {
+    const byType = new Map();
+    for (const rule of game.rules) {
+      if (!rule.enabled) continue;
+      const existing = byType.get(rule.type);
+      // Prefer Steam/both rules over any legacy GMG rule so only one target/discount appears per type
+      if (!existing || (existing.store === "gmg" && rule.store !== "gmg")) {
+        byType.set(rule.type, rule);
+      }
+    }
+    return [...byType.values()];
+  })();
+  const regionCode = String(game.gmgRegionCode || "IN").toUpperCase();
   const isActive = formatAlertStatus(game.rules) === "Active";
   const price = (value, currency = "INR") =>
     new Intl.NumberFormat("en-IN", {
@@ -156,164 +362,216 @@ function GameCard({ game, onEdit, onRemove, removing }) {
   };
 
   return (
-    <article
-      ref={cardRef}
-      data-game-card
-      onMouseEnter={() => animateHover(true)}
-      onMouseLeave={() => animateHover(false)}
-      onFocus={() => animateHover(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) animateHover(false);
-      }}
-      className="group relative overflow-hidden rounded-2xl border border-white/[0.09] bg-[#10131b]"
+    <TiltCard
+      as="article"
+      maxTilt={3}
+      style={{ clipPath: "polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%)" }}
+      className="group relative h-[320px] overflow-hidden rounded-3xl border border-[var(--gp-border)] bg-[var(--gp-surface)] transition-colors hover:border-[var(--gp-accent)]"
     >
       <div
-        data-card-ambient-glow
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-30 rounded-2xl opacity-0"
-        style={{
-          background:
-            "radial-gradient(ellipse at 50% 0%, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0.055) 34%, transparent 72%)",
+        ref={cardRef}
+        data-game-card
+        onMouseEnter={() => {
+          setHovered(true);
+          animateHover(true);
         }}
-      />
-      <div
-        data-card-light-sweep
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-y-8 left-0 z-40 w-[28%] opacity-0"
-        style={{
-          clipPath: "polygon(25% 0, 100% 0, 75% 100%, 0 100%)",
-          background:
-            "linear-gradient(90deg, transparent 0%, rgba(167, 243, 208, 0.015) 22%, rgba(167, 243, 208, 0.18) 50%, rgba(52, 211, 153, 0.045) 76%, transparent 100%)",
+        onMouseLeave={() => {
+          setHovered(false);
+          setShotIdx(0);
+          setOstActuallyPlaying(false);
+          if (ostTracks.length > 1) {
+            setOstTrackIdx((prev) => (prev + 1) % ostTracks.length);
+          }
+          animateHover(false);
         }}
-      />
-      <div data-card-highlight className="pointer-events-none absolute inset-x-0 top-0 z-50 h-px bg-gradient-to-r from-transparent via-emerald-200 to-transparent opacity-0" />
-      <div className="relative isolate h-44 overflow-hidden bg-[#090c12] sm:h-48">
+        className="relative flex h-full flex-col justify-between"
+      >
+        {/* Full-Bleed Cinematic Poster / Hover Trailer & Screenshot Stage */}
         {game.coverImageUrl ? (
           <img
             src={game.coverImageUrl}
             alt={`${game.title} artwork`}
             loading="lazy"
             data-card-artwork
-            className="absolute inset-0 z-0 h-full w-full object-cover object-center"
+            className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
             onError={(event) => {
               event.currentTarget.style.display = "none";
             }}
           />
         ) : null}
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#10131b] via-[#10131b]/25 to-black/5" />
-        <div className="absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 p-4 sm:p-5">
-          <div className="min-w-0">
-            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300/90">
-              GamePulse watchlist
-            </p>
-            <h3 className="max-w-2xl text-lg font-bold leading-tight text-white drop-shadow sm:text-xl">
-              {game.title}
-            </h3>
-          </div>
-          <span
-            className={`mb-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em] backdrop-blur-md ${isActive ? "border-emerald-300/25 bg-[#05251d]/85 text-emerald-200" : "border-white/15 bg-black/45 text-slate-300"}`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-emerald-300" : "bg-slate-400"}`}
-            />
-            {formatAlertStatus(game.rules)}
-          </span>
-        </div>
-      </div>
 
-      <div className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-          {selectedStores.map((store) => (
+        {/* Hover Screenshot Carousel Fallback (when no trailer exists) */}
+        {hovered && !(media?.hlsUrl || media?.trailerUrl) && media?.screenshots?.[shotIdx] && (
+          <img
+            src={media.screenshots[shotIdx]}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
+          />
+        )}
+
+        {/* Hover Steam HLS / MP4 Trailer Video (with background theme audio when unblocked) */}
+        {hovered && (media?.hlsUrl || media?.trailerUrl) && (
+          <SteamTrailerVideo
+            hlsUrl={media.hlsUrl}
+            trailerUrl={media.trailerUrl}
+            poster={media.trailerPoster || game.coverImageUrl}
+            soundOn={soundOn && !audioBlocked}
+            onBlocked={handleAudioBlocked}
+          />
+        )}
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07060d]/90 via-[#07060d]/35 to-black/20 transition-opacity duration-300 group-hover:opacity-0"
+        />
+
+        {/* Background 30s OST Theme Preview (plays on hover when no trailer or trailer is muted) */}
+        <ThemeAudioPlayer
+          src={activeOst?.previewUrl}
+          playing={shouldPlayOst && !audioBlocked}
+          onBlocked={handleAudioBlocked}
+          onPlayingChange={setOstActuallyPlaying}
+          onError={() => {
+            if (ostTracks.length > 1) {
+              setOstTrackIdx((prev) => (prev + 1) % ostTracks.length);
+            }
+          }}
+        />
+
+        {/* Top Floating HUD Strip */}
+        <div className="relative z-10 flex items-center justify-between gap-2 p-4">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span
-              key={store}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                store === "steam"
-                  ? "border-sky-300/10 bg-sky-300/[0.05] text-sky-200"
-                  : "border-emerald-300/15 bg-emerald-300/[0.05] text-emerald-200"
+              style={{ color: "#ffffff" }}
+              className="shrink-0 whitespace-nowrap rounded-lg border border-white/15 bg-black/75 px-2.5 py-1 font-mono-num text-[10px] font-bold backdrop-blur-md"
+            >
+              STEAM · {regionCode}
+            </span>
+            <span
+              style={isActive ? undefined : { color: "#e2e8f0" }}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono-num text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${
+                isActive
+                  ? "border-[var(--gp-accent)] bg-black/80 text-[var(--gp-accent)]"
+                  : "border-white/25 bg-black/75"
               }`}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${store === "steam" ? "bg-sky-400" : "bg-emerald-400"}`} />
-              {store === "gmg" ? "GMG" : "Steam"}
+              <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "animate-pulse bg-[var(--gp-accent-2)]" : "bg-slate-300"}`} />
+              {isActive ? (lang === "hi" ? "सक्रिय" : "ACTIVE") : (lang === "hi" ? "स्टैंडबाय" : "STANDBY")}
             </span>
-          ))}
-          <span className="text-xs text-slate-500">
-            {activeRules.length} active{" "}
-            {activeRules.length === 1 ? "alert" : "alerts"}
-          </span>
-
-        </div>
-
-        <div className="mt-4 rounded-xl border border-white/[0.065] bg-black/10 p-3.5 sm:p-4">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
-              Edition tracked
-            </p>
-            <p className="text-[10px] text-slate-600">
-              {game.rules.length} configured{" "}
-              {game.rules.length === 1 ? "rule" : "rules"}
-            </p>
           </div>
-          <p className="text-sm font-semibold leading-5 text-slate-200">
-            {game.edition}
-          </p>
-          <div className="mt-4 border-t border-white/[0.06] pt-3.5">
-            <p className="mb-2.5 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
-              Deal triggers
-            </p>
-            {activeRules.length ? (
-              <div className="flex flex-wrap gap-2">
-                {activeRules.map((rule) => (
-                  <span
-                    key={rule.id || rule.type}
-                    data-alert-chip
-                    className="inline-flex items-center gap-2 rounded-lg border border-emerald-300/15 bg-emerald-300/[0.055] px-3 py-2 text-[11px] font-bold tracking-[0.015em] text-emerald-100 sm:text-xs"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                    <span className="text-[9px] uppercase tracking-wide text-emerald-300/60">
-                      {rule.store === "gmg" ? "GMG" : rule.store === "steam" ? "Steam" : "Store"}
-                    </span>
-                    {thresholdLabel(rule)}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs leading-5 text-slate-500">
-                No active alerts. Edit alerts to set your deal triggers.
-              </p>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {hovered && shouldPlayOst && !audioBlocked && ostActuallyPlaying && activeOst?.previewUrl ? (
+              <span
+                title={activeOst.trackName ? `${activeOst.trackName}${activeOst.artistName ? ` — ${activeOst.artistName}` : ""}` : "Game OST"}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--gp-accent-2)] bg-black/85 px-2.5 py-0.5 font-mono-num text-[9px] font-bold uppercase tracking-wider text-[var(--gp-accent-2)] backdrop-blur-md"
+              >
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--gp-accent-2)]" />
+                OST
+              </span>
+            ) : hovered && (media?.hlsUrl || media?.trailerUrl || media?.screenshots?.length > 0) ? (
+              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--gp-accent)] bg-black/85 px-2.5 py-0.5 font-mono-num text-[9px] font-bold uppercase tracking-wider text-[var(--gp-accent)] backdrop-blur-md">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--gp-accent-2)]" />
+                {media?.hlsUrl || media?.trailerUrl ? (lang === "hi" ? "ट्रेलर" : "TRAILER") : (lang === "hi" ? "प्रीव्यू" : "PREVIEW")}
+              </span>
+            ) : null}
+            {hovered && hasTrailer && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAudioBlocked(false);
+                  window.dispatchEvent(new CustomEvent("gp-audio-unlock"));
+                  setSoundOn((prev) => !prev);
+                }}
+                style={{ color: "#ffffff" }}
+                title={soundOn ? "Mute trailer (switches to OST theme)" : "Unmute trailer audio"}
+                aria-label={soundOn ? "Mute trailer audio" : "Unmute trailer audio"}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-black/80 text-xs backdrop-blur-md transition hover:border-[var(--gp-accent)]"
+              >
+                {soundOn ? "🔊" : "🎵"}
+              </button>
             )}
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-[58%] text-[11px] leading-4 text-slate-500">
-            {selectedStores.length
-              ? `Monitoring selected stores: ${selectedStores.map((store) => store === "gmg" ? "GMG" : "Steam").join(" + ")}`
-              : "No store monitoring configured"}
-          </p>
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onEdit(game)}
-              className="rounded-lg border border-white/10 px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/35 hover:bg-emerald-400/[0.05] hover:text-emerald-200"
-            >
-              Edit alerts
-            </button>
+            {hovered && !hasTrailer && activeOst?.previewUrl && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAudioBlocked(false);
+                  window.dispatchEvent(new CustomEvent("gp-audio-unlock"));
+                  setOstMuted((prev) => !prev);
+                }}
+                style={{ color: "#ffffff" }}
+                title={ostMuted ? "Play OST theme" : "Mute OST theme"}
+                aria-label={ostMuted ? "Play OST theme" : "Mute OST theme"}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-black/80 text-xs backdrop-blur-md transition hover:border-[var(--gp-accent)]"
+              >
+                {ostMuted ? "🔇" : "🎵"}
+              </button>
+            )}
             <button
               type="button"
               disabled={removing}
-              onClick={() => onRemove(game, cardRef.current)}
-              className="rounded-lg border border-red-400/20 px-3.5 py-2.5 text-xs font-semibold text-red-300 transition hover:bg-red-400/[0.08] disabled:opacity-50"
+              onClick={() => onRemove(game, cardRef.current?.closest("article") || cardRef.current)}
+              style={{ color: "#ffffff" }}
+              title={lang === "hi" ? "गेम हटाएं" : "Eject cartridge"}
+              aria-label={lang === "hi" ? `${game.title} हटाएं` : `Eject ${game.title}`}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-black/80 font-mono-num text-xs backdrop-blur-md transition hover:border-red-400 hover:bg-red-500/80 disabled:opacity-40"
             >
-              {removing ? "Removing…" : "Remove"}
+              ⏏
             </button>
           </div>
         </div>
+
+        {/* Bottom Floating Glass HUD Overlay (Click to configure — zero buttons) */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onEdit(game)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onEdit(game);
+            }
+          }}
+          className="relative z-10 m-3 mt-auto cursor-pointer rounded-2xl border border-white/15 bg-black/80 p-4 backdrop-blur-xl transition hover:border-[var(--gp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--gp-accent)]"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 style={{ color: "#ffffff" }} className="font-display truncate text-base font-bold">
+              <TypewriterText text={localizeGameTitle(game.title, lang)} triggerKey={`${lang}-${game.id}`} duration={0.28} />
+            </h3>
+            <span className="shrink-0 font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
+              {lang === "hi" ? "टैप ⚙" : "ARM ⚙"}
+            </span>
+          </div>
+          <p style={{ color: "#cbd5e1" }} className="mt-0.5 truncate text-[11px]">{game.edition}</p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {activeRules.length ? (
+              activeRules.map((rule) => (
+                <span
+                  key={rule.id || rule.type}
+                  data-alert-chip
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] px-2.5 py-1 font-mono-num text-[11px] font-bold text-[var(--gp-accent)]"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--gp-accent-2)]" />
+                  {thresholdLabel(rule)}
+                </span>
+              ))
+            ) : (
+              <span style={{ color: "#94a3b8" }} className="font-mono-num text-[11px]">
+                {lang === "hi" ? "स्टैंडबाय — ट्रिगर सेट करने के लिए टैप करें" : "Standby — tap overlay to arm triggers"}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
-    </article>
+    </TiltCard>
   );
 }
 
 export default function MyGames() {
+  const { t, lang } = useLanguage();
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -325,12 +583,67 @@ export default function MyGames() {
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [audioPromptVisible, setAudioPromptVisible] = useState(false);
+
+  useEffect(() => {
+    const onBlocked = () => {
+      if (sessionStorage.getItem("gp_audio_pref")) return;
+      setAudioPromptVisible(true);
+    };
+    const onUnlocked = () => setAudioPromptVisible(false);
+    window.addEventListener("gp-audio-blocked", onBlocked);
+    window.addEventListener("gp-audio-unlock", onUnlocked);
+    return () => {
+      window.removeEventListener("gp-audio-blocked", onBlocked);
+      window.removeEventListener("gp-audio-unlock", onUnlocked);
+    };
+  }, []);
+
+  const handleAllowAudio = useCallback(() => {
+    sessionStorage.setItem("gp_audio_pref", "allowed");
+    try {
+      const silent = new Audio(
+        "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA",
+      );
+      silent.volume = 0.01;
+      silent.play().catch(() => {});
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        ctx.resume().catch(() => {});
+      }
+    } catch { /* ignore */ }
+    setAudioPromptVisible(false);
+    window.dispatchEvent(new CustomEvent("gp-audio-unlock"));
+  }, []);
+
+  const handleKeepMuted = useCallback(() => {
+    sessionStorage.setItem("gp_audio_pref", "muted");
+    setAudioPromptVisible(false);
+  }, []);
   const refreshInFlightRef = useRef(false);
   const headingRef = useRef(null);
   const gamesGridRef = useRef(null);
   const noticeRef = useRef(null);
   const actionErrorRef = useRef(null);
+  const [page, setPage] = useState(1);
   const count = games.length;
+  const totalPages = Math.max(1, Math.ceil(count / GAMES_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedGames = games.slice((safePage - 1) * GAMES_PAGE_SIZE, safePage * GAMES_PAGE_SIZE);
+
+  useLayoutEffect(() => {
+    const grid = gamesGridRef.current;
+    if (!grid || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        grid.children,
+        { y: 18, rotateX: -8, autoAlpha: 0 },
+        { y: 0, rotateX: 0, autoAlpha: 1, duration: 0.42, stagger: 0.05, ease: "power3.out", clearProps: "transform,opacity,visibility" },
+      );
+    }, grid);
+    return () => ctx.revert();
+  }, [safePage]);
 
   const dismissMessage = useCallback((kind) => {
     const node = kind === "error" ? actionErrorRef.current : noticeRef.current;
@@ -464,13 +777,13 @@ export default function MyGames() {
     try {
       if (element && !reducedMotion) {
         await gsap.to(element, {
+          y: -26,
+          scale: 0.84,
+          rotateX: 18,
           autoAlpha: 0,
-          height: 0,
-          marginBottom: 0,
-          paddingTop: 0,
-          paddingBottom: 0,
-          duration: 0.24,
-          ease: "power1.in",
+          filter: "blur(6px)",
+          duration: 0.36,
+          ease: "power3.in",
         });
       }
       await removeTrackedGame(game.id);
@@ -513,10 +826,10 @@ export default function MyGames() {
             Your collection
           </p>
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            My Games<span className="text-emerald-400">.</span>
+            {t.myGamesHeading}<span className="text-emerald-400">.</span>
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
-            Your collection, editions, and deal conditions—all in one place.
+            {t.myGamesSub}
           </p>
           {!loading && (
             <p className="mt-3 text-xs text-slate-500">
@@ -600,66 +913,7 @@ export default function MyGames() {
       )}
 
       {loading ? (
-        <div
-          className="grid gap-4 xl:grid-cols-2"
-          aria-label="Loading your collection"
-          role="status"
-          aria-live="polite"
-        >
-          {[0, 1, 2, 3].map((item) => (
-            <div
-              key={item}
-              className="gp-shimmer-card overflow-hidden rounded-2xl border border-white/[0.08] bg-[#10131b]"
-            >
-              {/* Match the live card's artwork / title hero */}
-              <div className="relative h-44 overflow-hidden bg-[#090c12] sm:h-48">
-                <div className="absolute inset-0 bg-gradient-to-br from-white/[0.035] via-white/[0.015] to-emerald-300/[0.025]" />
-                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 sm:p-5">
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-2 h-2.5 w-32 rounded bg-emerald-300/10" />
-                    <div className="h-5 w-4/5 max-w-sm rounded-md bg-white/[0.09]" />
-                    <div className="mt-2 h-5 w-2/5 max-w-xs rounded-md bg-white/[0.055]" />
-                  </div>
-                  <div className="mb-1 h-6 w-16 shrink-0 rounded-full border border-emerald-300/10 bg-emerald-300/[0.06]" />
-                </div>
-              </div>
-
-              {/* Match metadata row and verification label */}
-              <div className="p-4 sm:p-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="h-7 w-16 rounded-md bg-sky-300/[0.07]" />
-                  <div className="h-3 w-20 rounded bg-white/[0.05]" />
-                  <div className="ml-auto h-3 w-24 rounded bg-emerald-300/[0.06]" />
-                </div>
-
-                {/* Match edition and deal-trigger panel */}
-                <div className="mt-4 rounded-xl border border-white/[0.065] bg-black/10 p-3.5 sm:p-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <div className="h-2.5 w-24 rounded bg-white/[0.055]" />
-                    <div className="h-2.5 w-20 rounded bg-white/[0.035]" />
-                  </div>
-                  <div className="h-4 w-3/5 rounded bg-white/[0.075]" />
-                  <div className="mt-4 border-t border-white/[0.06] pt-3.5">
-                    <div className="mb-2.5 h-2.5 w-20 rounded bg-white/[0.05]" />
-                    <div className="flex flex-wrap gap-2">
-                      <div className="h-8 w-28 rounded-lg border border-emerald-300/10 bg-emerald-300/[0.045]" />
-                      <div className="h-8 w-24 rounded-lg border border-emerald-300/10 bg-emerald-300/[0.045]" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Match the footer description and card actions */}
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <div className="h-3 w-2/5 rounded bg-white/[0.04]" />
-                  <div className="flex items-center gap-2">
-                    <div className="h-9 w-24 rounded-lg bg-white/[0.045]" />
-                    <div className="h-9 w-16 rounded-lg bg-white/[0.035]" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <HudSkeleton variant="my-games" />
       ) : error ? (
         <div
           role="alert"
@@ -746,11 +1000,12 @@ export default function MyGames() {
               Syncing your latest watchlist…
             </p>
           )}
-          <div ref={gamesGridRef} className="grid gap-4 xl:grid-cols-2">
-            {games.map((game) => (
+          <div ref={gamesGridRef} style={{ perspective: 1000 }} className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {paginatedGames.map((game) => (
               <GameCard
                 key={game.id}
                 game={game}
+                lang={lang}
                 onEdit={(selected) => {
                   setActionError("");
                   setEditingGame(selected);
@@ -762,6 +1017,14 @@ export default function MyGames() {
               />
             ))}
           </div>
+          <GamePagination
+            currentPage={safePage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            totalItems={count}
+            pageSize={GAMES_PAGE_SIZE}
+            label="ARMORY"
+          />
           <p className="px-1 pt-2 text-xs leading-5 text-slate-600">
             Steam price checks require a verified purchase package. Removing a
             tracked entry removes its alert rules; shared catalog and price
@@ -864,6 +1127,34 @@ export default function MyGames() {
           onSavingChange={setSavingAddGame}
           onSaved={() => handleSaved("Game added to your collection.")}
         />
+      )}
+      {audioPromptVisible && (
+        <div
+          role="dialog"
+          aria-label="Hover audio permission"
+          className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-[var(--gp-accent)]/40 bg-[#0b101b]/95 px-4 py-3 text-xs text-slate-100 shadow-2xl backdrop-blur-xl"
+        >
+          <span className="text-base" aria-hidden="true">🔊</span>
+          <span className="whitespace-nowrap font-medium">
+            {lang === "hi"
+              ? "कार्ड होवर पर ट्रेलर और गेम थीम ऑडियो चालू करें?"
+              : "Allow audio on card hover for trailers & game themes?"}
+          </span>
+          <button
+            type="button"
+            onClick={handleAllowAudio}
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--gp-accent)] px-3 py-1.5 font-mono-num text-[11px] font-bold text-[#06110e] transition hover:brightness-110"
+          >
+            {lang === "hi" ? "अनुमति दें" : "Allow Audio"}
+          </button>
+          <button
+            type="button"
+            onClick={handleKeepMuted}
+            className="shrink-0 whitespace-nowrap rounded-lg border border-white/15 px-2.5 py-1.5 font-mono-num text-[11px] text-slate-300 transition hover:bg-white/10"
+          >
+            {lang === "hi" ? "म्यूट रखें" : "Keep Muted"}
+          </button>
+        </div>
       )}
     </div>
   );

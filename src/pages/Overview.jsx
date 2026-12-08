@@ -1,18 +1,33 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import gsap from "gsap";
+import {
+  AnimatedPrice,
+  BlindsButton,
+  CountUpNumber,
+  TiltCard,
+  TypewriterText,
+} from "../components/MotionPrimitives";
+import GamePagination from "../components/GamePagination";
+import GamePulseLogo from "../components/GamePulseLogo";
+import HudSkeleton from "../components/HudSkeleton";
+import { useLanguage } from "../context/LanguageContext";
+import { localizeCurrency, localizeGameTitle } from "../i18n/translations";
 import {
   formatAlertStatus,
   formatAlertThreshold,
   getMyTrackedGames,
 } from "../services/games";
-import { formatMoney, getMyPriceHistory } from "../services/stores";
+import { getMyPriceHistory } from "../services/stores";
+
+const OVERVIEW_PAGE_SIZE = 6;
 
 export default function Overview() {
+  const { t, lang } = useLanguage();
   const pageRef = useRef(null);
   const [trackedGames, setTrackedGames] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -42,217 +57,272 @@ export default function Overview() {
     return map;
   }, [history]);
 
-  const stats = useMemo(() => {
-    const totalGames = trackedGames.length;
-    const activeRules = trackedGames.reduce(
-      (sum, g) => sum + g.rules.filter((r) => r.enabled).length,
-      0,
-    );
-    const discountedProducts = new Set(
-      history.filter((row) => Number(row.discount_percent) > 0 && row.store_product?.id)
-        .map((row) => row.store_product.id),
-    ).size;
-    const latestCheck = history[0]?.recorded_at
-      ? new Date(history[0].recorded_at).toLocaleString()
-      : "—";
+  const liveDealsFeed = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const row of history) {
+      const sp = row.store_product;
+      if (!sp?.id || seen.has(sp.id) || Number(row.discount_percent) <= 0) continue;
+      seen.add(sp.id);
+      list.push(row);
+      if (list.length >= 3) break;
+    }
+    return list;
+  }, [history]);
 
-    return [
-      {
-        label: "Tracked games",
-        value: loading ? "…" : String(totalGames).padStart(2, "0"),
-        detail: "Configured in your collection",
-        icon: "▦",
-      },
-      {
-        label: "Live deals",
-        value: loading ? "…" : String(discountedProducts).padStart(2, "0"),
-        detail: "Monitored listings on sale",
-        icon: "↘",
-      },
-      {
-        label: "Price alerts",
-        value: loading ? "…" : String(activeRules).padStart(2, "0"),
-        detail: "Active Steam alert rules",
-        icon: "◎",
-      },
-      {
-        label: "Last price check",
-        value: loading ? "…" : (history[0]?.recorded_at ? new Date(history[0].recorded_at).toLocaleDateString() : "—"),
-        detail: loading ? "Loading…" : (history[0]?.recorded_at ? latestCheck : "Awaiting monitor run"),
-        icon: "◷",
-      },
-    ];
-  }, [trackedGames, history, loading]);
+  const activeRulesCount = useMemo(
+    () => trackedGames.reduce((sum, g) => sum + g.rules.filter((r) => r.enabled).length, 0),
+    [trackedGames],
+  );
 
   useLayoutEffect(() => {
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) {
-      if (pageRef.current) {
-        gsap.set(
-          pageRef.current.querySelectorAll(".page-heading, .summary-card, .animate-in"),
-          { autoAlpha: 1, clearProps: "transform" },
-        );
-      }
-      return;
-    }
+    if (prefersReducedMotion) return undefined;
 
     const ctx = gsap.context(() => {
-      const heading = gsap.utils.toArray(".page-heading");
-      const cards = gsap.utils.toArray(".summary-card");
-      const sections = gsap.utils
-        .toArray(".animate-in")
-        .filter((el) => !el.classList.contains("page-heading") && !el.classList.contains("summary-card"));
-      gsap.set(cards, { transition: "none", y: 18, autoAlpha: 0 });
-      gsap.set([...heading, ...sections], { y: 18, autoAlpha: 0 });
-      const timeline = gsap.timeline();
-      timeline.to(heading, { y: 0, autoAlpha: 1, duration: 0.45, ease: "power3.out" });
-      timeline.to(
-        cards,
-        {
-          y: 0,
-          autoAlpha: 1,
-          duration: 0.45,
-          stagger: 0.08,
-          ease: "power3.out",
-          onComplete: () => gsap.set(cards, { clearProps: "transition" }),
-        },
-        "+=0.05",
-      );
-      timeline.to(sections, { y: 0, autoAlpha: 1, duration: 0.45, stagger: 0.05, ease: "power3.out" }, "+=0.05");
+      gsap.to(".ov-radar-sweep", {
+        rotation: 360,
+        transformOrigin: "50% 50%",
+        duration: 4.5,
+        repeat: -1,
+        ease: "none",
+      });
+      gsap.to(".ov-radar-ring", {
+        scale: 1.38,
+        opacity: 0,
+        transformOrigin: "50% 50%",
+        duration: 2,
+        repeat: -1,
+        ease: "power2.out",
+      });
+
+      const tl = gsap.timeline({ defaults: { ease: "power4.out" } });
+      tl.from(".ov-bento-left", { x: -24, rotateY: 8, autoAlpha: 0, duration: 0.6, clearProps: "transform,opacity,visibility" })
+        .from(".ov-bento-right", { x: 24, rotateY: -8, autoAlpha: 0, duration: 0.6, clearProps: "transform,opacity,visibility" }, "-=0.45")
+        .from(".ov-strip", { y: 18, autoAlpha: 0, duration: 0.45, stagger: 0.06, clearProps: "transform,opacity,visibility" }, "-=0.25");
     }, pageRef);
+
     return () => ctx.revert();
   }, []);
 
+  const totalPages = Math.max(1, Math.ceil(trackedGames.length / OVERVIEW_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleGames = trackedGames.slice((safePage - 1) * OVERVIEW_PAGE_SIZE, safePage * OVERVIEW_PAGE_SIZE);
+
   return (
-    <div ref={pageRef} className="mx-auto max-w-[1500px] p-5 sm:p-8">
-      <section className="animate-in page-heading mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div>
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.22em] text-emerald-400">
-            Your gaming radar
-          </p>
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Overview<span className="text-emerald-400">.</span>
-          </h2>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
-            Track your favorite Steam games, watch regional prices fall, and catch the deals that matter.
-          </p>
-        </div>
-        <Link
-          to="/my-games"
-          className="inline-flex w-fit items-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-300"
+    <div ref={pageRef} className="mx-auto max-w-[1520px] space-y-8 p-5 sm:p-8">
+      {/* ASYMMETRIC BENTO COMMAND CENTER */}
+      <section className="grid gap-5 lg:grid-cols-12">
+        {/* LEFT 7 COLS: LIVE RADAR CONSOLE */}
+        <TiltCard
+          maxTilt={2}
+          style={{ clipPath: "polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)" }}
+          className="ov-bento-left relative flex min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-[var(--gp-border-strong)] bg-[var(--gp-surface)] p-5 sm:p-8 lg:col-span-7"
         >
-          <span className="text-lg">+</span>View tracked games
-        </Link>
-      </section>
-
-      <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
-          <article
-            key={stat.label}
-            className="animate-in summary-card rounded-2xl border border-white/[0.08] bg-[#10131b] p-5 transition duration-300 hover:-translate-y-1 hover:border-emerald-400/20"
-          >
-            <div className="mb-5 flex items-center justify-between">
-              <p className="text-sm text-slate-400">{stat.label}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.05] text-lg text-emerald-300">
-                {stat.icon}
-              </span>
-            </div>
-            <p className="text-3xl font-bold tracking-tight">{stat.value}</p>
-            <p className="mt-2 text-xs text-slate-500">{stat.detail}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="animate-in mb-8 overflow-hidden rounded-2xl border border-emerald-400/15 bg-gradient-to-r from-emerald-400/[0.07] to-transparent">
-        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-          <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10 text-xl text-emerald-300">
-              ◷
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[var(--gp-accent)] via-[var(--gp-accent-2)] to-[var(--gp-accent-3)]"
+          />
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] shadow-[0_0_28px_var(--gp-accent-soft)]">
+              <GamePulseLogo size={52} showWordmark={false} />
+              <span
+                aria-hidden="true"
+                className="absolute -right-1 -top-1 h-3 w-3 animate-ping rounded-full bg-[var(--gp-accent-2)] opacity-75"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-[var(--gp-accent-2)]"
+              />
             </div>
             <div>
-              <h3 className="font-semibold">Automated Steam monitoring</h3>
-              <p className="mt-1 text-sm leading-6 text-slate-400">
-                GitHub Actions checks verified Steam packages every 6 hours and sends Resend alerts when your conditions trigger.
+              <span className="inline-flex items-center gap-2 rounded-full border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] px-3 py-1 font-mono-num text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--gp-accent)]">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--gp-accent-2)]" />
+                {t.overviewKicker}
+              </span>
+              <h1 className="font-display mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+                {t.overviewHeading}
+              </h1>
+              <p className="mt-1.5 text-sm leading-6 text-[var(--gp-muted)]">{t.overviewSub}</p>
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-3 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-4 sm:grid-cols-3">
+            <div>
+              <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">{t.statTracked}</p>
+              <p className="font-mono-num mt-1 text-2xl font-bold text-[var(--gp-text)]">
+                {loading ? "…" : <CountUpNumber value={trackedGames.length} padZero={2} />}
+              </p>
+            </div>
+            <div>
+              <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">{t.statAlerts}</p>
+              <p className="font-mono-num mt-1 text-2xl font-bold text-[var(--gp-accent)]">
+                {loading ? "…" : <CountUpNumber value={activeRulesCount} padZero={2} />}
+              </p>
+            </div>
+            <div>
+              <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">{t.statLastCheck}</p>
+              <p className="font-mono-num mt-1 text-sm font-bold text-[var(--gp-text)]">
+                {loading ? "…" : (history[0]?.recorded_at ? new Date(history[0].recorded_at).toLocaleDateString() : "—")}
               </p>
             </div>
           </div>
-          <span className="w-fit rounded-lg border border-emerald-400/25 bg-emerald-400/[0.1] px-3 py-2 text-xs font-semibold text-emerald-300">
-            Active
-          </span>
-        </div>
+
+          <div className="mt-5 flex flex-wrap gap-3">
+            <BlindsButton to="/my-games" variant="primary" className="rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-wider">
+              {t.viewTrackedBtn} →
+            </BlindsButton>
+            <BlindsButton to="/price-history" variant="ghost" className="rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-wider">
+              {t.sidebarPriceHistory}
+            </BlindsButton>
+          </div>
+        </TiltCard>
+
+        {/* RIGHT 5 COLS: LIVE DISCOUNT STRIKE FEED */}
+        <TiltCard
+          maxTilt={2}
+          className="ov-bento-right flex min-w-0 flex-col justify-start rounded-3xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5 sm:p-6 lg:col-span-5"
+        >
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--gp-accent-2)]">
+                {lang === "hi" ? "लाइव छूट अलर्ट" : "STRIKE FEED // ON SALE"}
+              </p>
+              <h2 className="font-display mt-1 text-lg font-bold">{t.statDeals}</h2>
+            </div>
+            <span className="rounded-lg border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] px-2.5 py-1 font-mono-num text-xs font-bold text-[var(--gp-accent)]">
+              {liveDealsFeed.length} {lang === "hi" ? "डील्स" : "LIVE"}
+            </span>
+          </div>
+
+          {loading ? (
+            <HudSkeleton variant="live-deals" />
+          ) : liveDealsFeed.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-6 text-center text-xs text-[var(--gp-muted)]">
+              {lang === "hi" ? "अभी कोई छूट उपलब्ध नहीं है।" : "Monitoring 6h cadence — active discounts appear here."}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {liveDealsFeed.map((row) => {
+                const sp = row.store_product;
+                const title = localizeGameTitle(sp?.game?.title || sp?.product_title || "Steam Game", lang);
+                return (
+                  <div
+                    key={row.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-bold text-[var(--gp-text)]">{title}</p>
+                      <p className="truncate font-mono-num text-[10px] text-[var(--gp-muted)]">
+                        {sp?.region_code || "IN"} · {sp?.edition || t.editionSteam}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-mono-num text-sm font-bold text-[var(--gp-accent)]">
+                        <AnimatedPrice value={row.price} currency={row.currency} />
+                      </div>
+                      <span className="inline-block rounded bg-[var(--gp-accent-2)]/20 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-[var(--gp-accent-2)]">
+                        -{row.discount_percent}%
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </TiltCard>
       </section>
 
-      <section
-        id="tracked-games"
-        className="animate-in overflow-hidden rounded-2xl border border-white/[0.08] bg-[#10131b]"
-      >
-        <div className="flex flex-col gap-3 border-b border-white/[0.07] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      {/* FULL-WIDTH HORIZONTAL MISSION TARGET STRIPS */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg font-semibold">Your tracked games</h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Live editions, alert thresholds, and latest verified Steam prices
-            </p>
+            <h2 className="font-display text-xl font-bold">{t.tableTitle}</h2>
+            <p className="text-xs text-[var(--gp-muted)]">{t.tableSub}</p>
           </div>
-          <span className="w-fit rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-400">
-            {trackedGames.length} {trackedGames.length === 1 ? "game" : "games"} configured
+          <span className="rounded-lg border border-[var(--gp-border)] bg-[var(--gp-surface-2)] px-3 py-1.5 font-mono-num text-xs text-[var(--gp-accent)]">
+            {trackedGames.length} {lang === "hi" ? "लक्ष्य" : "TARGETS"}
           </span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-white/[0.02] text-xs text-slate-500">
-              <tr>
-                <th className="px-6 py-4 font-medium">Game / edition</th>
-                <th className="px-6 py-4 font-medium">Region</th>
-                <th className="px-6 py-4 font-medium">Latest price</th>
-                <th className="px-6 py-4 font-medium">Alert threshold</th>
-                <th className="px-6 py-4 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.05]">
-              {loading ? (
-                <tr><td colSpan={5} className="px-6 py-8 text-slate-400">Loading tracked games…</td></tr>
-              ) : trackedGames.length === 0 ? (
-                <tr><td colSpan={5} className="px-6 py-8 text-slate-400">No tracked games yet. Head to My Games to add your first Steam game.</td></tr>
-              ) : (
-                trackedGames.map((game) => {
-                  const latest = latestByProductKey.get(
-                    `${game.gameId}:${game.steamPackageId || ""}:${String(game.gmgRegionCode || "IN").toUpperCase()}`,
-                  );
-                  return (
-                    <tr key={game.id} className="transition hover:bg-white/[0.025]">
-                      <td className="px-6 py-5">
-                        <p className="font-medium text-slate-200">{game.title}</p>
-                        <p className="mt-1 text-xs text-slate-500">{game.edition}</p>
-                      </td>
-                      <td className="px-6 py-5 text-slate-400">{game.gmgRegionCode || "IN"}</td>
-                      <td className="px-6 py-5 font-semibold text-slate-100">
-                        {latest ? (
-                          <span>
-                            {formatMoney(latest.price, latest.currency)}
-                            {Number(latest.discount_percent) > 0 && (
-                              <span className="ml-2 rounded-full bg-emerald-400/10 px-2 py-0.5 text-xs text-emerald-300">
-                                -{latest.discount_percent}%
-                              </span>
-                            )}
-                          </span>
-                        ) : (
-                          <span className="text-slate-500">—</span>
-                        )}
-                      </td>
-                      <td className="px-6 py-5 font-medium text-slate-200">{formatAlertThreshold(game.rules)}</td>
-                      <td className="px-6 py-5">
-                        <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-slate-300">
-                          <span className={`h-1.5 w-1.5 rounded-full ${formatAlertStatus(game.rules) === "Active" ? "bg-emerald-400" : "bg-slate-500"}`} />
-                          {formatAlertStatus(game.rules)}
+
+        {loading ? (
+          <HudSkeleton rows={4} />
+        ) : trackedGames.length === 0 ? (
+          <TiltCard maxTilt={2} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-10 text-center">
+            <p className="font-display text-lg font-bold">
+              {lang === "hi" ? "कोई गेम ट्रैक नहीं किया गया" : "No radar targets deployed yet"}
+            </p>
+          </TiltCard>
+        ) : (
+          <>
+            <div className="grid gap-3.5 md:grid-cols-2">
+              {visibleGames.map((game, slotIdx) => {
+                const regionCode = String(game.gmgRegionCode || "IN").toUpperCase();
+                const latest = latestByProductKey.get(`${game.gameId}:${game.steamPackageId || ""}:${regionCode}`);
+                const isActive = formatAlertStatus(game.rules) === "Active";
+                const currency = latest?.currency || (regionCode === "US" ? "USD" : regionCode === "DE" ? "EUR" : regionCode === "GB" ? "GBP" : "INR");
+
+                return (
+                  <div
+                    key={`ov-slot-${slotIdx}`}
+                    className="ov-strip flex items-center gap-4 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4 transition-colors hover:border-[var(--gp-accent-border)]"
+                  >
+                    {game.coverImageUrl ? (
+                      <img
+                        src={game.coverImageUrl}
+                        alt={game.title}
+                        className="h-14 w-24 shrink-0 rounded-xl border border-[var(--gp-border)] object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface-2)] font-mono-num text-xs font-bold text-[var(--gp-accent)]">
+                        STEAM
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
+                          {regionCode} · {localizeCurrency(currency, lang)}
                         </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono-num text-[9px] font-bold ${
+                            isActive
+                              ? "bg-[var(--gp-accent-soft)] text-[var(--gp-accent)]"
+                              : "bg-[var(--gp-surface-2)] text-[var(--gp-muted)]"
+                          }`}
+                        >
+                          {isActive ? (lang === "hi" ? "सक्रिय" : "ACTIVE") : (lang === "hi" ? "रुका" : "PAUSED")}
+                        </span>
+                      </div>
+                      <h3 className="truncate font-display text-sm font-bold text-[var(--gp-text)]">
+                        <TypewriterText text={localizeGameTitle(game.title, lang)} triggerKey={`${safePage}-${game.id}-${lang}`} duration={0.28} />
+                      </h3>
+                      <p className="truncate font-mono-num text-[11px] text-[var(--gp-muted)]">
+                        {formatAlertThreshold(game.rules)}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <p className="font-mono-num text-[10px] uppercase text-[var(--gp-muted)]">{t.colLatestPrice}</p>
+                      <div className="font-mono-num text-base font-bold text-[var(--gp-accent)]">
+                        {latest ? <AnimatedPrice value={latest.price} currency={currency} /> : "—"}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <GamePagination
+              currentPage={safePage}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              totalItems={trackedGames.length}
+              pageSize={OVERVIEW_PAGE_SIZE}
+              label={lang === "hi" ? "रडार पेज" : "RADAR PAGE"}
+            />
+          </>
+        )}
       </section>
     </div>
   );

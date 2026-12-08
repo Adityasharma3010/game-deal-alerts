@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import Select from "./Select";
+import { BlindsButton } from "./MotionPrimitives";
 import { getMyRegionalPreference, SUPPORTED_REGIONS, getRegion } from "../services/regions";
 import {
   searchSteamGames,
@@ -303,9 +304,6 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
 
   const fieldClass = "gp-input";
 
-  const buttonClass =
-    "rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50";
-
   return (
     <div
       ref={overlayRef}
@@ -319,24 +317,29 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-game-title"
-        className="my-auto flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#10131b] shadow-2xl"
+        style={{ clipPath: "polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)" }}
+        className="my-auto flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[var(--gp-border-strong)] bg-[var(--gp-surface)] shadow-2xl"
       >
-        <header className="sticky top-0 z-20 flex shrink-0 items-start justify-between border-b border-white/[0.07] bg-[#10131b] p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="h-[2px] w-full shrink-0 bg-gradient-to-r from-[var(--gp-accent)] via-[var(--gp-accent-2)] to-[var(--gp-accent-3)]"
+        />
+        <header className="sticky top-0 z-20 flex shrink-0 items-start justify-between border-b border-[var(--gp-border)] bg-[var(--gp-surface)] p-5 sm:p-6">
           <div>
-            <p className="mb-1 text-xs font-bold uppercase tracking-[0.2em] text-emerald-400">
-              Expand your collection
+            <p className="font-mono-num mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--gp-accent)]">
+              RADAR TARGET // DEPLOYMENT
             </p>
-            <h2 id="add-game-title" className="text-xl font-bold text-white">
-              Add a game
+            <h2 id="add-game-title" className="font-display text-2xl font-bold text-[var(--gp-text)]">
+              Deploy Steam Target
             </h2>
-            <p className="mt-2 text-sm text-slate-400">
-              Search Steam, choose an edition, and configure your alert.
+            <p className="mt-1 text-xs text-[var(--gp-muted)]">
+              Scan Steam catalog, lock an exact edition, and arm alert triggers.
             </p>
           </div>
 
           <button
             type="button"
-            className={buttonClass}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--gp-border-strong)] bg-[var(--gp-surface-2)] font-mono-num text-xs font-bold text-[var(--gp-muted)] transition hover:border-[var(--gp-accent)] hover:text-[var(--gp-accent)] disabled:opacity-50"
             onClick={() => animateClose()}
             disabled={saving}
             aria-label="Close Add Game"
@@ -347,23 +350,24 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
 
         <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="space-y-6 p-5 sm:p-6">
-            <form onSubmit={handleSearch} className="flex gap-2">
+            <form onSubmit={handleSearch} className="flex flex-col gap-2.5 sm:flex-row">
               <input
                 className={fieldClass}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search for a Steam game..."
+                placeholder="Search Steam catalog (e.g. Cyberpunk 2077)..."
                 aria-label="Search Steam games"
                 minLength={2}
                 maxLength={100}
               />
-              <button
+              <BlindsButton
                 type="submit"
-                className={`${buttonClass} border-emerald-400/30 bg-emerald-400/10 text-emerald-300`}
+                variant="primary"
+                className="shrink-0 rounded-xl px-5 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
                 disabled={loadingSearch}
               >
-                {loadingSearch ? "Searching..." : "Search"}
-              </button>
+                {loadingSearch ? "SCANNING..." : "SCAN STEAM"}
+              </BlindsButton>
             </form>
 
             {results.length > 0 && !selectedGame && (
@@ -482,54 +486,96 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
 
               <div className="space-y-3">
                 <div>
-                  <p className="text-sm font-medium text-slate-200">Alert conditions</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">Enable any combination. Each condition is saved as an independent alert.</p>
+                  <p className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--gp-text)]">
+                    Arm Trigger Modules
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[var(--gp-muted)]">
+                    Toggle one or more HUD triggers. Each condition fires independently.
+                  </p>
                 </div>
 
-                <label data-alert-option className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] p-4 transition hover:border-emerald-400/30">
-                  <input type="checkbox" className="mt-1 accent-emerald-400" checked={alert.targetPriceEnabled} onChange={(event) => setAlert((current) => ({ ...current, targetPriceEnabled: event.target.checked }))} />
+                <label
+                  data-alert-option
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${
+                    alert.targetPriceEnabled
+                      ? "border-[var(--gp-accent)] bg-[var(--gp-accent-soft)]"
+                      : "border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] hover:border-[var(--gp-border-strong)]"
+                  }`}
+                >
+                  <input type="checkbox" className="sr-only" checked={alert.targetPriceEnabled} onChange={(event) => setAlert((current) => ({ ...current, targetPriceEnabled: event.target.checked }))} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-slate-100">Target price</span>
-                    <span className="mt-1 block text-xs text-slate-400">Notify when the price reaches or drops below your amount.</span>
-                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block text-xs text-slate-400">Target price ({getRegion(regionCode)?.currency || "currency"})</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => setAlert((current) => ({ ...current, targetPrice: event.target.value }))} /></span>}
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[var(--gp-text)]">Target price</span>
+                      <span className={`rounded-full px-2 py-0.5 font-mono-num text-[10px] font-bold ${alert.targetPriceEnabled ? "bg-[var(--gp-accent)] text-[var(--gp-accent-ink)]" : "bg-[var(--gp-surface-2)] text-[var(--gp-muted)]"}`}>
+                        {alert.targetPriceEnabled ? "ARMED" : "OFF"}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs text-[var(--gp-muted)]">Notify when the price reaches or drops below your amount.</span>
+                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Target price ({getRegion(regionCode)?.currency || "currency"})</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => setAlert((current) => ({ ...current, targetPrice: event.target.value }))} /></span>}
                   </span>
                 </label>
 
-                <label data-alert-option className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] p-4 transition hover:border-emerald-400/30">
-                  <input type="checkbox" className="mt-1 accent-emerald-400" checked={alert.minimumDiscountEnabled} onChange={(event) => setAlert((current) => ({ ...current, minimumDiscountEnabled: event.target.checked }))} />
+                <label
+                  data-alert-option
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${
+                    alert.minimumDiscountEnabled
+                      ? "border-[var(--gp-accent)] bg-[var(--gp-accent-soft)]"
+                      : "border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] hover:border-[var(--gp-border-strong)]"
+                  }`}
+                >
+                  <input type="checkbox" className="sr-only" checked={alert.minimumDiscountEnabled} onChange={(event) => setAlert((current) => ({ ...current, minimumDiscountEnabled: event.target.checked }))} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-slate-100">Minimum discount</span>
-                    <span className="mt-1 block text-xs text-slate-400">Notify when the discount reaches your chosen percentage.</span>
-                    {alert.minimumDiscountEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block text-xs text-slate-400">Minimum discount (%)</span><input className={fieldClass} type="number" min="1" max="100" step="1" required value={alert.minimumDiscount} onChange={(event) => setAlert((current) => ({ ...current, minimumDiscount: event.target.value }))} /></span>}
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[var(--gp-text)]">Minimum discount</span>
+                      <span className={`rounded-full px-2 py-0.5 font-mono-num text-[10px] font-bold ${alert.minimumDiscountEnabled ? "bg-[var(--gp-accent)] text-[var(--gp-accent-ink)]" : "bg-[var(--gp-surface-2)] text-[var(--gp-muted)]"}`}>
+                        {alert.minimumDiscountEnabled ? "ARMED" : "OFF"}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs text-[var(--gp-muted)]">Notify when the discount reaches your chosen percentage.</span>
+                    {alert.minimumDiscountEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Minimum discount (%)</span><input className={fieldClass} type="number" min="1" max="100" step="1" required value={alert.minimumDiscount} onChange={(event) => setAlert((current) => ({ ...current, minimumDiscount: event.target.value }))} /></span>}
                   </span>
                 </label>
 
-                <label data-alert-option className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] p-4 transition hover:border-emerald-400/30">
-                  <input type="checkbox" className="mt-1 accent-emerald-400" checked={alert.firstListingEnabled} onChange={(event) => setAlert((current) => ({ ...current, firstListingEnabled: event.target.checked }))} />
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-100">First verified listing</span><span className="mt-1 block text-xs leading-5 text-slate-400">Notify when a supported store listing is first verified. This depends on the monitor detecting a first listing.</span></span>
+                <label
+                  data-alert-option
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${
+                    alert.firstListingEnabled
+                      ? "border-[var(--gp-accent)] bg-[var(--gp-accent-soft)]"
+                      : "border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] hover:border-[var(--gp-border-strong)]"
+                  }`}
+                >
+                  <input type="checkbox" className="sr-only" checked={alert.firstListingEnabled} onChange={(event) => setAlert((current) => ({ ...current, firstListingEnabled: event.target.checked }))} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[var(--gp-text)]">First verified listing</span>
+                      <span className={`rounded-full px-2 py-0.5 font-mono-num text-[10px] font-bold ${alert.firstListingEnabled ? "bg-[var(--gp-accent)] text-[var(--gp-accent-ink)]" : "bg-[var(--gp-surface-2)] text-[var(--gp-muted)]"}`}>
+                        {alert.firstListingEnabled ? "ARMED" : "OFF"}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs leading-5 text-[var(--gp-muted)]">Notify when Steam first verifies this listing.</span>
+                  </span>
                 </label>
               </div>
 
               <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
                 <div className="space-y-2 rounded-lg border border-white/[0.07] p-3">
                   <div>
-                    <label htmlFor="game-region" className="mb-1 block text-sm font-medium text-slate-200">Storefront region for this game</label>
-                    <select
-                      id="game-region"
-                      className={fieldClass}
+                    <p className="mb-1 block text-sm font-medium text-slate-200">Storefront region for this game</p>
+                    <Select
                       value={regionCode}
                       disabled={regionLoading || loadingDetails}
-                      onChange={(event) => {
-                        const nextRegion = event.target.value;
+                      ariaLabel="Storefront region for this game"
+                      onChange={(nextRegion) => {
                         setRegionCode(nextRegion);
                         if (selectedGame) {
                           void handleSelectGame(selectedGame, nextRegion);
                         }
                       }}
-                      required
-                    >
-                      {SUPPORTED_REGIONS.map((region) => <option key={region.code} value={region.code}>{region.name} ({region.code}) — {region.currency}</option>)}
-                    </select>
+                      options={SUPPORTED_REGIONS.map((region) => ({
+                        value: region.code,
+                        label: `${region.name} (${region.code}) — ${region.currency}`,
+                      }))}
+                    />
                     <p className="mt-1 text-xs leading-5 text-slate-500">Select the Steam storefront region for this game. It overrides your account default for this game only.</p>
                   </div>
                 </div>
@@ -547,23 +593,25 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           </div>
         </div>
 
-        <footer className="z-10 flex shrink-0 flex-col-reverse gap-3 border-t border-white/[0.08] bg-[#10131b] p-4 sm:flex-row sm:justify-end sm:px-6">
-          <button
+        <footer className="z-10 flex shrink-0 flex-col-reverse gap-3 border-t border-[var(--gp-border)] bg-[var(--gp-surface)] p-4 sm:flex-row sm:justify-end sm:px-6">
+          <BlindsButton
             type="button"
-            className={buttonClass}
+            variant="ghost"
+            className="rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
             onClick={() => animateClose()}
             disabled={saving}
           >
-            Cancel
-          </button>
-          <button
+            Abort
+          </BlindsButton>
+          <BlindsButton
             type="submit"
+            variant="primary"
             form="game-alert-form"
             disabled={!selectedGame || loadingDetails || saving || !edition || !(alert.targetPriceEnabled || alert.minimumDiscountEnabled || alert.firstListingEnabled)}
-            className={`${buttonClass} border-emerald-400/30 bg-emerald-400 text-[#07110d] hover:bg-emerald-300`}
+            className="rounded-xl px-5 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
           >
-            {saving ? "Saving..." : "Save game & alerts"}
-          </button>
+            {saving ? "DEPLOYING..." : "DEPLOY TARGET"}
+          </BlindsButton>
         </footer>
       </section>
     </div>

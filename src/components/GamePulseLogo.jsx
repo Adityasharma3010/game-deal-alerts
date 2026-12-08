@@ -1,7 +1,5 @@
 /**
- * GamePulse vector logo.
- * `variant="auto"` adapts to the current text color for the wordmark.
- * The emblem keeps the GamePulse mint/emerald brand colors in both themes.
+ * GamePulse vector logo — Gaming HUD Cyber-Radar emblem.
  */
 export default function GamePulseLogo({
   size = 42,
@@ -13,7 +11,7 @@ export default function GamePulseLogo({
     variant === "light"
       ? "#F8FAFC"
       : variant === "dark"
-        ? "#111827"
+        ? "#0F172A"
         : "currentColor";
 
   return (
@@ -34,48 +32,47 @@ export default function GamePulseLogo({
       >
         <defs>
           <linearGradient
-            id="gamepulse-mint"
-            x1="8"
-            y1="7"
-            x2="55"
-            y2="57"
+            id="gamepulse-cyber"
+            x1="6"
+            y1="6"
+            x2="58"
+            y2="58"
             gradientUnits="userSpaceOnUse"
           >
-            <stop stopColor="#69F0C2" />
-            <stop offset="1" stopColor="#00D6A0" />
+            <stop stopColor="#00F0FF" />
+            <stop offset="0.55" stopColor="#7C3AED" />
+            <stop offset="1" stopColor="#B8FF00" />
           </linearGradient>
         </defs>
-        <rect x="1" y="1" width="62" height="62" rx="18" fill="#071411" />
         <path
-          d="M47.8 17.1A22 22 0 1 0 53.7 32"
-          stroke="url(#gamepulse-mint)"
-          strokeWidth="5.5"
+          d="M14 2H50L62 14V50L50 62H14L2 50V14L14 2Z"
+          fill="#0B0A18"
+          stroke="url(#gamepulse-cyber)"
+          strokeWidth="2.5"
+        />
+        <path
+          d="M47 18A20 20 0 1 0 52 32"
+          stroke="#00F0FF"
+          strokeWidth="4.5"
           strokeLinecap="round"
         />
         <path
-          d="M32 17.5A14.5 14.5 0 1 0 46.5 32"
-          stroke="#B8FFE7"
-          strokeOpacity=".9"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-        <path
-          d="M13.5 35.5H23L28 27L34 39L39 31.5H50"
-          stroke="#69F0C2"
-          strokeWidth="3.6"
+          d="M13 35H22L28 24L34 41L40 30H51"
+          stroke="#B8FF00"
+          strokeWidth="3.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="50" cy="31.5" r="3.1" fill="#00D6A0" />
+        <circle cx="51" cy="30" r="3.2" fill="#FF3366" />
       </svg>
 
       {showWordmark && (
         <span className="flex flex-col leading-none">
-          <span className="text-[1.05rem] font-extrabold tracking-[-0.035em]">
-            GamePulse<span style={{ color: "#00D6A0" }}>.</span>
+          <span className="font-display whitespace-nowrap text-[1.08rem] font-bold tracking-[-0.03em]" style={{ color: "var(--gp-text)" }}>
+            GAME<span style={{ color: "var(--gp-accent)" }}>PULSE</span>
           </span>
-          <span className="mt-1 text-[0.68rem] font-medium tracking-wide opacity-65">
-            Deal monitoring
+          <span className="font-mono-num mt-1 whitespace-nowrap text-[0.62rem] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--gp-muted)" }}>
+            Steam Deal Radar
           </span>
         </span>
       )}

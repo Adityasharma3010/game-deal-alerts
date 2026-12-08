@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runSteamMonitor, fetchPackage } from "../api/monitor-steam.js";
 import { parsePackageOption, parsePriceText } from "../api/steam-details.js";
+import { normalizeSteamFeatured } from "../api/top-deals.js";
 import { getExpectedRegionCurrency, assertRegionCurrency } from "../api/_lib/region-currency.js";
 
 function createMockSupabase({ trackedGames = [], storeProducts = [], rpcCurrencyMissing = false } = {}) {
@@ -202,4 +203,26 @@ test("parsePriceText and parsePackageOption support INR, USD, EUR, and GBP forma
   assert.equal(discounted.originalPrice, 69.99);
   assert.equal(discounted.currentPrice, 34.99);
   assert.equal(discounted.currency, "EUR");
+});
+
+test("normalizeSteamFeatured extracts top regional deals cleanly", () => {
+  const deals = normalizeSteamFeatured({
+    specials: {
+      items: [
+        { id: 10, name: "Elden Ring", final_price: 299900, original_price: 399900, discount_percent: 25, currency: "INR" },
+        { id: 20, name: "Free Game", final_price: 0, original_price: 0, discount_percent: 0, currency: "INR" },
+      ],
+    },
+    top_sellers: {
+      items: [
+        { id: 30, name: "Cyberpunk 2077", final_price: 179900, original_price: 359900, discount_percent: 50, currency: "INR" },
+      ],
+    },
+  }, "IN");
+
+  assert.equal(deals.length, 2);
+  assert.equal(deals[0].title, "Elden Ring");
+  assert.equal(deals[0].price, 2999);
+  assert.equal(deals[0].discountPercent, 25);
+  assert.equal(deals[1].title, "Cyberpunk 2077");
 });

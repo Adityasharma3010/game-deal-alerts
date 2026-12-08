@@ -1,49 +1,92 @@
+import { useLayoutEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
+import gsap from "gsap";
 import GamePulseLogo from "./GamePulseLogo";
-
-const navItems = [
-  { icon: "◫", label: "Overview", to: "/" },
-  { icon: "▦", label: "My Games", to: "/my-games" },
-  { icon: "↗", label: "Price History", to: "/price-history" },
-  { icon: "◷", label: "Alert Activity", to: "/alert-activity" },
-  { icon: "⚙", label: "Settings", to: "/settings" },
-];
+import { navItems } from "./navItems";
+import { useLanguage } from "../context/LanguageContext";
 
 export default function Sidebar() {
+  const navRef = useRef(null);
+  const { t, lang, registerLogoTap } = useLanguage();
+  const labelMap = {
+    "/dashboard": t.sidebarOverview,
+    "/my-games": t.sidebarMyGames,
+    "/price-history": t.sidebarPriceHistory,
+    "/alert-activity": t.sidebarAlertActivity,
+    "/settings": t.sidebarSettings,
+  };
+
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.from("[data-nav-item]", {
+        x: -16,
+        autoAlpha: 0,
+        duration: 0.42,
+        stagger: 0.055,
+        ease: "power3.out",
+        clearProps: "transform,opacity,visibility",
+      });
+    }, el);
+    return () => ctx.revert();
+  }, []);
+
   return (
-    <aside className="hidden w-64 shrink-0 border-r border-white/[0.07] bg-[#0c0e14] p-5 lg:flex lg:flex-col">
-      <NavLink to="/" end className="mb-10 flex items-center gap-3">
+    <aside className="hidden w-68 shrink-0 border-r border-[var(--gp-border)] bg-[var(--gp-glass)] p-5 backdrop-blur-xl lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
+      <NavLink to="/" end onClick={registerLogoTap} className="mb-9 flex items-center gap-3" title="Back to Landing Page">
         <GamePulseLogo size={42} />
       </NavLink>
-      <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-600">
-        Workspace
-      </p>
-      <nav className="space-y-1" aria-label="Main navigation">
+
+      <div className="mb-3 flex items-center justify-between px-3">
+        <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--gp-muted)]">
+          {lang === "hi" ? "रडार वर्कस्पेस" : "RADAR WORKSPACE"}
+        </p>
+        <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">v2.0</span>
+      </div>
+
+      <nav ref={navRef} className="space-y-1.5" aria-label="Main navigation">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end
+            data-nav-item
             className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${isActive ? "border border-emerald-400/15 bg-emerald-400/10 font-medium text-emerald-300" : "text-slate-400 hover:bg-white/[0.04] hover:text-white"}`
+              `group relative flex items-center gap-3 overflow-hidden rounded-xl px-3.5 py-3 text-sm transition-all duration-200 ${
+                isActive
+                  ? "border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] font-bold text-[var(--gp-accent)] shadow-[0_0_24px_var(--gp-accent-soft)]"
+                  : "border border-transparent text-[var(--gp-muted)] hover:translate-x-1 hover:bg-[var(--gp-surface-2)] hover:text-[var(--gp-text)]"
+              }`
             }
           >
-            <span className="text-lg" aria-hidden="true">
-              {item.icon}
-            </span>
-            {item.label}
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-[var(--gp-accent)] shadow-[0_0_12px_var(--gp-accent)]"
+                  />
+                )}
+                <span className="text-lg transition-transform duration-200 group-hover:scale-110" aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span className="truncate">{labelMap[item.to] || item.label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
-      <div className="mt-auto rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-amber-400" />
-          <span className="text-xs font-semibold text-slate-300">
-            Setup in progress
+
+      <div className="mt-auto rounded-2xl border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] p-4">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--gp-accent-2)] shadow-[0_0_10px_var(--gp-accent-2)]" />
+          <span className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--gp-accent)]">
+            {t.radarActiveTitle}
           </span>
         </div>
-        <p className="text-xs leading-5 text-slate-500">
-          Price feeds and email delivery will be connected in a later stage.
+        <p className="text-xs leading-5 text-[var(--gp-muted)]">
+          {t.radarActiveDesc}
         </p>
       </div>
     </aside>

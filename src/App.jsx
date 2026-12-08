@@ -1,4 +1,9 @@
+import { useState } from "react";
 import { useAuth } from "./hooks/useAuth";
+import { ThemeProvider } from "./context/ThemeContext";
+import { LanguageProvider } from "./context/LanguageContext";
+import GameLoader from "./components/GameLoader";
+import GamingCursor from "./components/GamingCursor";
 import {
   BrowserRouter,
   Navigate,
@@ -15,6 +20,7 @@ import PriceHistory from "./pages/PriceHistory";
 import AlertActivity from "./pages/AlertActivity";
 import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
+import NotFoundPage from "./pages/NotFoundPage";
 
 function ProtectedLayout({ session }) {
   return <Outlet context={{ session }} />;
@@ -26,29 +32,42 @@ function AppRoutes() {
 
   if (authLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#090b10] text-slate-100">
+      <main className="flex min-h-screen items-center justify-center bg-[#07090f] text-slate-100">
         <div className="text-center">
           <div className="mx-auto mb-4 h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-emerald-400" />
-          <p className="text-sm text-slate-400">
-            Loading your GamePulse session...
+          <p className="font-mono-num text-xs tracking-widest text-slate-400">
+            SYNCING RADAR SESSION...
           </p>
         </div>
       </main>
     );
   }
 
+  // Landing page is accessible to both guests and logged-in users!
+  if (location.pathname === "/") {
+    return <LandingPage session={session} />;
+  }
+
+  const knownProtectedRoutes = [
+    "/dashboard",
+    "/my-games",
+    "/price-history",
+    "/alert-activity",
+    "/settings",
+  ];
+
   if (!session) {
     const isAuthRoute =
       location.pathname === "/login" || location.pathname === "/signup";
 
-    if (location.pathname === "/") {
-      return <LandingPage />;
-    }
-
-    if (!isAuthRoute) {
+    if (knownProtectedRoutes.includes(location.pathname)) {
       return (
         <Navigate to="/login" replace state={{ from: location.pathname }} />
       );
+    }
+
+    if (!isAuthRoute) {
+      return <NotFoundPage session={null} />;
     }
 
     return (
@@ -67,29 +86,37 @@ function AppRoutes() {
   }
 
   if (location.pathname === "/login" || location.pathname === "/signup") {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return (
     <Routes>
       <Route element={<ProtectedLayout session={session} />}>
         <Route element={<DashboardLayout />}>
-          <Route index element={<Overview />} />
+          <Route path="dashboard" element={<Overview />} />
           <Route path="my-games" element={<MyGames />} />
           <Route path="price-history" element={<PriceHistory />} />
           <Route path="alert-activity" element={<AlertActivity />} />
           <Route path="settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Route>
+      <Route path="*" element={<NotFoundPage session={session} />} />
     </Routes>
   );
 }
 
 export default function App() {
+  const [loaderDone, setLoaderDone] = useState(false);
+
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <ThemeProvider>
+      <LanguageProvider>
+        <GamingCursor />
+        {!loaderDone && <GameLoader onComplete={() => setLoaderDone(true)} />}
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }

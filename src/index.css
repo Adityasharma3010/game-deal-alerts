@@ -1,12 +1,68 @@
 @import "tailwindcss";
 
-:root {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+:root,
+[data-theme="dark"] {
+  font-family: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif;
   color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  /* Cyber-Arcade Night Raid Palette */
+  --gp-bg: #07060d;
+  --gp-bg-elevated: #0d0c18;
+  --gp-surface: #121122;
+  --gp-surface-2: #191730;
+  --gp-surface-hover: #211e3d;
+  --gp-glass: rgba(12, 11, 24, 0.84);
+  --gp-border: rgba(0, 240, 255, 0.14);
+  --gp-border-strong: rgba(0, 240, 255, 0.3);
+  --gp-text: #f3f6ff;
+  --gp-text-soft: #cbd5e1;
+  --gp-muted: #8a94b0;
+  --gp-accent: #00f0ff;
+  --gp-accent-2: #b8ff00;
+  --gp-accent-3: #ff3366;
+  --gp-accent-hover: #4ff5ff;
+  --gp-accent-soft: rgba(0, 240, 255, 0.13);
+  --gp-accent-border: rgba(0, 240, 255, 0.35);
+  --gp-accent-ink: #050711;
+  --gp-cyan: #b8ff00;
+  --gp-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+  --gp-grid-line: rgba(0, 240, 255, 0.045);
+  --gp-scroll-track: #0d0c18;
+  --gp-scroll-thumb: #2b294d;
+}
+
+[data-theme="light"] {
+  font-family: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif;
+  color-scheme: light;
+
+  /* Daylight Tactical Arena Palette */
+  --gp-bg: #eef2f8;
+  --gp-bg-elevated: #ffffff;
+  --gp-surface: #ffffff;
+  --gp-surface-2: #e7edf6;
+  --gp-surface-hover: #dce4f1;
+  --gp-glass: rgba(255, 255, 255, 0.88);
+  --gp-border: rgba(30, 41, 59, 0.12);
+  --gp-border-strong: rgba(79, 70, 229, 0.3);
+  --gp-text: #0b1120;
+  --gp-text-soft: #334155;
+  --gp-muted: #5c6b82;
+  --gp-accent: #4f46e5;
+  --gp-accent-2: #0284c7;
+  --gp-accent-3: #e11d48;
+  --gp-accent-hover: #4338ca;
+  --gp-accent-soft: rgba(79, 70, 229, 0.11);
+  --gp-accent-border: rgba(79, 70, 229, 0.32);
+  --gp-accent-ink: #ffffff;
+  --gp-cyan: #0284c7;
+  --gp-shadow: 0 18px 40px rgba(15, 23, 42, 0.09);
+  --gp-grid-line: rgba(79, 70, 229, 0.05);
+  --gp-scroll-track: #e2e8f0;
+  --gp-scroll-thumb: #94a3b8;
 }
 
 * {
@@ -17,45 +73,249 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background-color: var(--gp-bg);
+  color: var(--gp-text);
+  transition: background-color 240ms ease, color 240ms ease;
 }
 
-/* Prevent dashboard content from flashing before GSAP initializes */
-#overview .page-heading,
-#overview .summary-card,
-#overview .animate-in {
-  visibility: hidden;
+.font-display {
+  font-family: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
 }
 
-/* Show pointer cursor on interactive buttons */
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus Blinds Gaming Button */
+.gp-blinds-btn {
+  will-change: transform;
+  cursor: pointer;
+  transition: border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+
+.gp-blinds-primary {
+  background: var(--gp-accent);
+  color: var(--gp-accent-ink);
+  border: 1px solid var(--gp-accent);
+  box-shadow: 0 8px 28px var(--gp-accent-soft);
+}
+
+.gp-blinds-primary .gp-btn-blind {
+  background: var(--gp-accent-2);
+}
+
+.gp-blinds-primary:hover {
+  color: #050711;
+  border-color: var(--gp-accent-2);
+}
+
+.gp-blinds-volt {
+  background: var(--gp-accent-2);
+  color: #050711;
+  border: 1px solid var(--gp-accent-2);
+}
+
+.gp-blinds-volt .gp-btn-blind {
+  background: var(--gp-accent);
+}
+
+.gp-blinds-ghost {
+  background: var(--gp-surface);
+  color: var(--gp-text);
+  border: 1px solid var(--gp-border-strong);
+}
+
+.gp-blinds-ghost .gp-btn-blind {
+  background: var(--gp-accent);
+}
+
+.gp-blinds-ghost:hover {
+  color: var(--gp-accent-ink);
+  border-color: var(--gp-accent);
+}
+
+.gp-btn-corner {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.gp-bc-tl {
+  top: 4px;
+  left: 4px;
+  border-top: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+}
+
+.gp-bc-br {
+  bottom: 4px;
+  right: 4px;
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+}
+
+/* 3D Tilt & Cursor Spotlight */
+.gp-tilt-card {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.gp-tilt-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), var(--gp-accent-soft), transparent 70%);
+  opacity: 0;
+  transition: opacity 240ms ease;
+  pointer-events: none;
+}
+
+.gp-tilt-card:hover::before {
+  opacity: 1;
+}
+
+/* Theme-aware overrides for existing dashboard utility classes */
+.bg-\[\#090b10\],
+.bg-\[\#07090f\] {
+  background-color: var(--gp-bg) !important;
+}
+
+.bg-\[\#0c0e14\],
+.bg-\[\#10131b\],
+.bg-\[\#11151e\] {
+  background-color: var(--gp-surface) !important;
+}
+
+[data-theme="light"] .bg-\[\#0c0e14\],
+[data-theme="light"] .bg-\[\#10131b\],
+[data-theme="light"] .bg-\[\#11151e\] {
+  box-shadow: var(--gp-shadow);
+}
+
+.bg-white\/\[0\.02\],
+.bg-white\/\[0\.025\],
+.bg-white\/\[0\.03\],
+.bg-white\/\[0\.04\],
+.bg-white\/\[0\.05\],
+.bg-black\/10 {
+  background-color: var(--gp-surface-2) !important;
+}
+
+.border-white\/\[0\.05\],
+.border-white\/\[0\.06\],
+.border-white\/\[0\.065\],
+.border-white\/\[0\.07\],
+.border-white\/\[0\.08\],
+.border-white\/10 {
+  border-color: var(--gp-border) !important;
+}
+
+.divide-white\/\[0\.05\] > :not(:last-child) {
+  border-color: var(--gp-border) !important;
+}
+
+[data-theme="light"] .text-white,
+[data-theme="light"] .text-slate-100,
+[data-theme="light"] .text-slate-200 {
+  color: var(--gp-text) !important;
+}
+
+[data-theme="light"] .text-slate-300 {
+  color: var(--gp-text-soft) !important;
+}
+
+[data-theme="light"] .text-slate-400,
+[data-theme="light"] .text-slate-500,
+[data-theme="light"] .text-slate-600 {
+  color: var(--gp-muted) !important;
+}
+
+.text-emerald-200,
+.text-emerald-300,
+.text-emerald-400 {
+  color: var(--gp-accent) !important;
+}
+
+[data-theme="light"] .text-emerald-100 {
+  color: var(--gp-accent) !important;
+}
+
+.bg-emerald-400 {
+  background-color: var(--gp-accent) !important;
+  color: var(--gp-accent-ink) !important;
+}
+
+.border-emerald-400\/15,
+.border-emerald-400\/20,
+.border-emerald-400\/25,
+.border-emerald-400\/30,
+.border-emerald-300\/15 {
+  border-color: var(--gp-accent-border) !important;
+}
+
+.bg-emerald-400\/10,
+.bg-emerald-400\/\[0\.05\],
+.bg-emerald-400\/\[0\.06\],
+.bg-emerald-400\/\[0\.07\],
+.bg-emerald-300\/\[0\.055\] {
+  background-color: var(--gp-accent-soft) !important;
+}
+
+[data-theme="light"] .text-sky-200 {
+  color: #0369a1 !important;
+}
+
+[data-theme="light"] .bg-sky-300\/\[0\.05\] {
+  background-color: rgba(2, 132, 199, 0.1) !important;
+}
+
+[data-theme="light"] .border-sky-300\/10 {
+  border-color: rgba(2, 132, 199, 0.25) !important;
+}
+
+[data-theme="light"] .gp-on-dark {
+  color: #f8fafc !important;
+}
+
+[data-theme="light"] .text-amber-300,
+[data-theme="light"] .text-amber-200 {
+  color: #b45309 !important;
+}
+
+[data-theme="light"] .text-red-300 {
+  color: #b91c1c !important;
+}
+
+[data-theme="light"] .hover\:bg-white\/\[0\.04\]:hover,
+[data-theme="light"] .hover\:bg-white\/\[0\.025\]:hover {
+  background-color: var(--gp-surface-hover) !important;
+}
+
+[data-theme="light"] .hover\:text-white:hover {
+  color: var(--gp-text) !important;
+}
+
 button,
 [role="button"] {
   cursor: pointer;
 }
 
-/* Keep disabled buttons visually accurate */
+.gp-cursor-enabled,
+.gp-cursor-enabled * {
+  cursor: none !important;
+}
+
 button:disabled,
 [role="button"][aria-disabled="true"] {
   cursor: not-allowed;
 }
 
-/* =========================================
-   GamePulse — Global UI Theme
-   ========================================= */
-
-:root {
-  --gp-bg: #0b0e14;
-  --gp-surface: #10131b;
-  --gp-surface-hover: #161b25;
-  --gp-border: rgba(255, 255, 255, 0.1);
-  --gp-text: #e2e8f0;
-  --gp-muted: #8493a9;
-  --gp-accent: #10d6a0;
-  --gp-accent-hover: #34e5b4;
-  --gp-scroll-track: #10131b;
-  --gp-scroll-thumb: #3b4657;
-}
-
-/* Consistent scrollbars throughout the application */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--gp-scroll-thumb) var(--gp-scroll-track);
@@ -108,41 +368,29 @@ button:disabled,
 }
 
 .gp-input:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: var(--gp-border-strong);
 }
 
 .gp-input:focus-visible {
   border-color: var(--gp-accent);
-  box-shadow: 0 0 0 3px rgba(16, 214, 160, 0.12);
+  box-shadow: 0 0 0 3px var(--gp-accent-soft);
 }
 
 .gp-input:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
-input[type="checkbox"],
-input[type="radio"] {
-  accent-color: var(--gp-accent);
-}
-
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--gp-accent);
-  outline-offset: 3px;
-}
-
-/* Shared custom select */
-.gp-select-root {
+/* Shared custom select styling */
+.gp-select {
   position: relative;
   width: 100%;
-  min-width: 0;
 }
 
 .gp-select-trigger {
-  display: flex;
   width: 100%;
   min-height: 46px;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -150,10 +398,11 @@ a:focus-visible {
   border-radius: 12px;
   background: var(--gp-bg);
   color: var(--gp-text);
-  padding: 12px 14px;
-  text-align: left;
+  padding: 10px 12px;
   font: inherit;
   font-size: 14px;
+  text-align: left;
+  outline: none;
   transition:
     border-color 180ms ease,
     box-shadow 180ms ease,
@@ -161,24 +410,58 @@ a:focus-visible {
 }
 
 .gp-select-trigger:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.2);
-  background: var(--gp-surface-hover);
+  border-color: var(--gp-border-strong);
 }
 
 .gp-select-trigger:focus-visible,
 .gp-select-trigger[aria-expanded="true"] {
   border-color: var(--gp-accent);
-  box-shadow: 0 0 0 3px rgba(16, 214, 160, 0.12);
-  outline: none;
+  box-shadow: 0 0 0 3px var(--gp-accent-soft);
+}
+
+.gp-select-trigger {
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--gp-border-strong);
+  border-radius: 12px;
+  background: var(--gp-surface);
+  color: var(--gp-text);
+  padding: 0 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .gp-select-trigger:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.55;
 }
 
-.gp-select-value,
-.gp-select-placeholder {
+.gp-select-trigger-content {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.gp-select-value {
+  min-width: 0;
+  flex: 1;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-select-value-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -186,204 +469,190 @@ a:focus-visible {
 }
 
 .gp-select-placeholder {
+  min-width: 0;
+  flex: 1;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--gp-muted);
 }
 
 .gp-select-chevron {
-  flex: 0 0 auto;
-  color: #aab6c7;
-  transition:
-    transform 180ms ease,
-    color 180ms ease;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--gp-muted);
+  transition: transform 200ms ease, color 180ms ease;
 }
 
-.gp-select-chevron.is-open {
+.gp-select-trigger[aria-expanded="true"] .gp-select-chevron {
   transform: rotate(180deg);
   color: var(--gp-accent);
 }
 
 .gp-select-menu {
-  z-index: 200;
+  position: fixed;
+  z-index: 9999;
+  max-height: 300px;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  background: #111620;
-  padding: 5px;
-  box-shadow:
-    0 16px 40px rgba(0, 0, 0, 0.48),
-    0 0 0 1px rgba(0, 0, 0, 0.2);
-  animation: gp-select-in 120ms ease-out;
+  overflow-x: hidden;
+  border: 1px solid var(--gp-border-strong);
+  border-radius: 14px;
+  background: var(--gp-surface);
+  padding: 8px;
+  box-shadow: var(--gp-shadow);
+  backdrop-filter: blur(14px);
 }
 
 .gp-select-option {
-  display: flex;
   width: 100%;
+  min-height: 44px;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  gap: 14px;
+  border: 0;
+  border-radius: 10px;
   background: transparent;
-  color: #cbd5e1;
-  padding: 10px 11px;
-  text-align: left;
+  color: var(--gp-text);
+  padding: 11px 14px;
   font: inherit;
-  font-size: 14px;
-  line-height: 1.35;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
-}
-
-.gp-select-option-label {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-align: left;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .gp-select-option:hover,
 .gp-select-option.is-active {
-  background: rgba(16, 214, 160, 0.08);
-  color: #f1f5f9;
+  background: var(--gp-surface-hover);
 }
 
 .gp-select-option.is-selected {
-  background: rgba(16, 214, 160, 0.12);
-  color: var(--gp-accent-hover);
-}
-
-.gp-select-option.is-selected svg {
-  flex: 0 0 auto;
+  background: var(--gp-accent-soft);
   color: var(--gp-accent);
+  font-weight: 600;
 }
 
-.gp-select-option:focus-visible {
-  outline: 2px solid var(--gp-accent);
-  outline-offset: -2px;
-}
-
-@keyframes gp-select-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gp-input,
-  .gp-select-trigger,
-  .gp-select-chevron,
-  .gp-select-option {
-    transition: none;
-  }
-
-  .gp-select-menu {
-    animation: none;
-  }
-}
-
-/* Structured pricing for Steam editions in the shared custom select */
-.gp-select-trigger-content {
-  display: flex;
-  flex: 1 1 auto;
+.gp-select-option-main {
   min-width: 0;
+  flex: 1;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  overflow: hidden;
 }
 
-.gp-select-trigger-content .gp-select-value,
-.gp-select-trigger-content .gp-select-placeholder {
-  flex: 1 1 auto;
+.gp-select-option-label {
+  min-width: 0;
+  flex: 1;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gp-select-price {
   display: inline-flex;
-  flex: 0 0 auto;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 7px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  font-size: 13px;
-  line-height: 1.4;
 }
 
 .gp-select-price-compact {
   gap: 6px;
-  font-size: 12px;
-}
-
-.gp-select-original-price {
-  color: var(--gp-muted);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
 }
 
 .gp-select-current-price {
-  color: var(--gp-accent-hover);
-  font-weight: 650;
-}
-
-.gp-select-option-main {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-}
-
-.gp-select-option-label {
-  display: block;
-  width: 100%;
-}
-
-.gp-select-option .gp-select-price {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
-
-.gp-select-option-check {
-  flex: 0 0 auto;
-  align-self: center;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--gp-accent);
 }
 
-@media (max-width: 480px) {
-  .gp-select-trigger-content {
-    gap: 8px;
+.gp-select-original-price {
+  font-size: 11.5px;
+  color: var(--gp-muted);
+  text-decoration: line-through;
+}
+
+.gp-select-option.is-selected .gp-select-current-price {
+  color: var(--gp-accent);
+}
+
+.gp-select-check {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--gp-accent);
+}
+
+.gp-select-empty {
+  margin: 0;
+  padding: 12px 10px;
+  color: var(--gp-muted);
+  font-size: 13px;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  opacity: 0.45;
+}
+
+/* Dual-layer View Transition layering (forced with !important so old snapshot never fades out) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+  mix-blend-mode: normal !important;
+}
+
+html[data-theme="dark"]::view-transition-old(root) {
+  z-index: 1 !important;
+}
+
+html[data-theme="dark"]::view-transition-new(root) {
+  z-index: 2 !important;
+}
+
+html[data-theme="light"]::view-transition-old(root) {
+  z-index: 2 !important;
+}
+
+html[data-theme="light"]::view-transition-new(root) {
+  z-index: 1 !important;
+}
+
+/* Modern Instagram-style diagonal shimmer placeholder */
+@keyframes gpShimmer {
+  0% {
+    background-position: 120% 0;
   }
-
-  .gp-select-price-compact {
-    font-size: 11px;
+  100% {
+    background-position: -120% 0;
   }
 }
 
+.gp-shimmer {
+  background: linear-gradient(
+    110deg,
+    var(--gp-surface-2) 25%,
+    rgba(255, 255, 255, 0.08) 45%,
+    var(--gp-surface-2) 65%
+  );
+  background-size: 220% 100%;
+  animation: gpShimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
 
-/* GamePulse left-to-right shimmer for collection loading skeletons */
-.gp-shimmer-card {
-  position: relative;
-  isolation: isolate;
-}
-.gp-shimmer-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  transform: translateX(-100%);
-  background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,.035) 38%, rgba(16,214,160,.055) 48%, rgba(255,255,255,.035) 58%, transparent 76%);
-  animation: gp-skeleton-shimmer 1.7s ease-in-out infinite;
-}
-@keyframes gp-skeleton-shimmer {
-  to { transform: translateX(100%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .gp-shimmer-card::after { animation: none; transform: none; opacity: .25; }
+[data-theme="light"] .gp-shimmer {
+  background: linear-gradient(
+    110deg,
+    rgba(15, 23, 42, 0.06) 25%,
+    rgba(255, 255, 255, 0.85) 45%,
+    rgba(15, 23, 42, 0.06) 65%
+  );
+  background-size: 220% 100%;
 }

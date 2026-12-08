@@ -191,19 +191,25 @@ export function formatStores(rules = []) {
       rules
         .filter((rule) => rule.enabled)
         .flatMap((rule) => {
-          if (rule.store === "both") return ["Steam", "GMG"];
-          if (rule.store === "steam") return ["Steam"];
-          if (rule.store === "gmg") return ["GMG"];
+          if (rule.store === "both" || rule.store === "steam") return ["Steam"];
           return [];
         }),
     ),
   ];
 
-  return stores.length ? stores.join(" + ") : "No active stores";
+  return stores.length ? stores.join(" + ") : "Steam";
 }
 
 export function formatAlertThreshold(rules = []) {
-  const activeRules = rules.filter((rule) => rule.enabled);
+  const byType = new Map();
+  for (const rule of rules) {
+    if (!rule.enabled) continue;
+    const existing = byType.get(rule.type);
+    if (!existing || (existing.store === "gmg" && rule.store !== "gmg")) {
+      byType.set(rule.type, rule);
+    }
+  }
+  const activeRules = [...byType.values()];
 
   if (!activeRules.length) return "No active alerts";
 

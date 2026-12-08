@@ -59,7 +59,14 @@ export function parsePackageOption(optionText, currency = "INR") {
   );
 
   const cleanText = stripHtml(withoutOriginalPrice);
-  const currentPrice = parsePriceText(cleanText);
+  const trailingPriceMatch = cleanText.match(
+    /\s*[-–—:|]\s*((?:[^\d\s]{1,5}\s*)?\d[\d.,\s]*[^\w\s]*)\s*$/u,
+  );
+  const priceSource = trailingPriceMatch ? trailingPriceMatch[1] : cleanText;
+  const numericTokens = priceSource.match(/(\d+(?:[.,\s]\d{3})*(?:[.,]\d{1,2})?)/g);
+  const currentPrice = numericTokens?.length
+    ? parsePriceText(numericTokens[numericTokens.length - 1])
+    : null;
   // Strip trailing " - <currency/symbol><price>" or "<price><symbol>" from option_text
   const label = cleanText
     .replace(/\s*[-–—:|]\s*(?:[^\d\s]{1,5}\s*)?\d[\d.,\s]*[^\w\s]*\s*$/u, "")
@@ -164,12 +171,19 @@ export default async function handler(req, res) {
           continue;
         }
 
+        const apiPrice =
+          Number.isFinite(sub.price_in_cents_with_discount) &&
+          sub.price_in_cents_with_discount >= 0
+            ? sub.price_in_cents_with_discount / 100
+            : null;
+        const currentPrice = apiPrice ?? parsed.currentPrice;
+
         seenPackageIds.add(packageId);
         editions.push({
           id: String(packageId),
           label: parsed.label,
           packageId,
-          currentPrice: parsed.currentPrice,
+          currentPrice,
           originalPrice: parsed.originalPrice,
           currency: parsed.currency,
         });
