@@ -2,7 +2,7 @@ export const games = [
   {
     name: "STAR WARS: Galactic Racer",
     edition: "Deluxe Edition",
-    store: "Steam / GMG",
+    store: "Steam",
     target: "₹1,599.60",
     status: "Price target",
     color: "text-cyan-400",
@@ -11,7 +11,7 @@ export const games = [
   {
     name: "Resident Evil Requiem",
     edition: "Standard Edition",
-    store: "Steam / GMG",
+    store: "Steam",
     target: "70% off",
     status: "Discount target",
     color: "text-red-400",
@@ -20,7 +20,7 @@ export const games = [
   {
     name: "Crimson Desert",
     edition: "Tracked base game",
-    store: "Steam / GMG",
+    store: "Steam",
     target: "70% off",
     status: "Discount target",
     color: "text-amber-400",
@@ -29,7 +29,7 @@ export const games = [
   {
     name: "PRAGMATA",
     edition: "Deluxe / highest full-game edition",
-    store: "Steam / GMG",
+    store: "Steam",
     target: "70% off",
     status: "Discount target",
     color: "text-violet-400",

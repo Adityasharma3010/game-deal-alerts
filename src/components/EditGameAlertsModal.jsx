@@ -3,8 +3,8 @@ import gsap from "gsap";
 import { updateTrackedGameRules } from "../services/games";
 import { getRegion } from "../services/regions";
 
-const STORE_ORDER = ["steam", "gmg"];
-const STORE_LABELS = { steam: "Steam", gmg: "GMG" };
+const STORE_ORDER = ["steam"];
+const STORE_LABELS = { steam: "Steam" };
 
 function buildStoreConfig(rules, store) {
   const matching = rules.filter((rule) =>
@@ -21,10 +21,7 @@ function buildStoreConfig(rules, store) {
 }
 
 export default function EditGameAlertsModal({ game, onClose, onSaved }) {
-  const selectedStores = useMemo(() => [...new Set(
-    game.rules.flatMap((rule) => rule.store === "both" ? ["steam", "gmg"] : [rule.store])
-      .filter((store) => STORE_ORDER.includes(store)),
-  )], [game.rules]);
+  const selectedStores = useMemo(() => ["steam"], []);
   const region = getRegion(game.gmgRegionCode || "IN");
   const currency = region?.currency || game.rules.find((rule) => rule.currency)?.currency || "INR";
   const [activeStore, setActiveStore] = useState(selectedStores[0] || "steam");

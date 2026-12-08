@@ -42,8 +42,6 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   }
 
   const [alert, setAlert] = useState(initialAlert);
-  const [storeSelection, setStoreSelection] = useState("steam");
-  const [gmgProductUrl, setGmgProductUrl] = useState("");
   const [regionCode, setRegionCode] = useState("IN");
   const [regionLoading, setRegionLoading] = useState(true);
 
@@ -236,21 +234,13 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     }
 
     const selectedEdition = editions.find((option) => option.id === edition);
-    if ((storeSelection === "steam" || storeSelection === "both") && !selectedEdition?.packageId) {
-      transitionLayout(() => setError("Steam has not provided a verifiable purchase package for this option. Choose another edition or select GMG only."));
+    if (!selectedEdition?.packageId) {
+      transitionLayout(() => setError("Steam has not provided a verifiable purchase package for this option. Choose another edition."));
       return;
     }
     if (!getRegion(regionCode)) {
       transitionLayout(() => setError("Choose a supported storefront region."));
       return;
-    }
-    if (storeSelection === "gmg" || storeSelection === "both") {
-      let parsedUrl;
-      try { parsedUrl = new URL(gmgProductUrl.trim()); } catch { parsedUrl = null; }
-      if (!parsedUrl || parsedUrl.protocol !== "https:" || !/(^|\.)greenmangaming\.com$/i.test(parsedUrl.hostname)) {
-        transitionLayout(() => setError("Enter the exact official HTTPS Green Man Gaming product URL for the selected edition."));
-        return;
-      }
     }
 
     const selectedAlerts = [
@@ -287,8 +277,6 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         edition: selectedEdition.label,
         steamPackageId: selectedEdition.packageId,
         alerts: selectedAlerts,
-        storeSelection,
-        gmgProductUrl,
         regionCode,
       });
 
@@ -523,35 +511,15 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
               </div>
 
               <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-                <div>
-                  <p className="text-sm font-semibold text-slate-200">Where should GamePulse track this game?</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-400">Choose stores for this edition. Steam and GMG are monitored independently.</p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {[{ value: "steam", label: "Steam only" }, { value: "gmg", label: "GMG only" }, { value: "both", label: "Both stores" }].map((option) => (
-                    <label key={option.value} className={`flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${storeSelection === option.value ? "border-emerald-400/60 bg-emerald-400/[0.08] text-emerald-200" : "border-white/10 text-slate-300"}`}>
-                      <input type="radio" name="store-selection" value={option.value} checked={storeSelection === option.value} onChange={() => setStoreSelection(option.value)} className="accent-emerald-400" />
-                      {option.label}
-                    </label>
-                  ))}
-                </div>
                 <div className="space-y-2 rounded-lg border border-white/[0.07] p-3">
                   <div>
                     <label htmlFor="game-region" className="mb-1 block text-sm font-medium text-slate-200">Storefront region for this game</label>
                     <select id="game-region" className={fieldClass} value={regionCode} disabled={regionLoading} onChange={(event) => setRegionCode(event.target.value)} required>
                       {SUPPORTED_REGIONS.map((region) => <option key={region.code} value={region.code}>{region.name} ({region.code}) — {region.currency}</option>)}
                     </select>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">This region applies to both selected stores. It overrides your account default for this game only.</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">Select the Steam storefront region for this game. It overrides your account default for this game only.</p>
                   </div>
                 </div>
-                {(storeSelection === "gmg" || storeSelection === "both") && <div className="space-y-3 rounded-lg border border-white/[0.07] p-3">
-                  <div>
-                    <label htmlFor="gmg-product-url" className="mb-1 block text-sm font-medium text-slate-200">Exact GMG product URL</label>
-                    <input id="gmg-product-url" className={fieldClass} type="url" placeholder="https://www.greenmangaming.com/games/.../" value={gmgProductUrl} onChange={(event) => setGmgProductUrl(event.target.value)} required />
-                    <p className="mt-1 text-xs leading-5 text-slate-500">Use the official product page for this exact edition and region—not a search-results URL. The monitor will verify whether it exposes a supported price.</p>
-                  </div>
-                  <p className="text-xs leading-5 text-amber-200/80">GMG tracking stays unverified until the monitor confirms a valid regional listing and the actual currency. Prices are never converted or guessed.</p>
-                </div>}
               </div>
 
               {error && (

@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runSteamMonitor, fetchPackage } from "../api/monitor-steam.js";
-import { runGmgMonitor, parsePriceFromHtml, detectAntiBotChallenge } from "../api/monitor-gmg.js";
 import { getExpectedRegionCurrency, assertRegionCurrency } from "../api/_lib/region-currency.js";
 
 function createMockSupabase({ trackedGames = [], storeProducts = [], rpcCurrencyMissing = false } = {}) {
@@ -93,7 +92,7 @@ function createMockSupabase({ trackedGames = [], storeProducts = [], rpcCurrency
         const map = { IN: "INR", US: "USD", GB: "GBP", DE: "EUR" };
         return { data: map[args.p_region] || null, error: null };
       }
-      if (fn === "process_steam_price_snapshot" || fn === "process_store_price_snapshot") {
+      if (fn === "process_steam_price_snapshot") {
         return { data: { priceRecorded: true, eventsCreated: 0 }, error: null };
       }
       throw new Error(`Unexpected RPC ${fn}`);
@@ -182,57 +181,4 @@ test("runSteamMonitor persists successful packages and preserves failed package 
   const snapshotCalls = supabase.state.rpcCalls.filter((c) => c.fn === "process_steam_price_snapshot");
   assert.equal(snapshotCalls.length, 1);
   assert.equal(snapshotCalls[0].args.p_store_product_id, "sp-1");
-});
-
-test("detectAntiBotChallenge identifies Client Challenge interstitial", () => {
-  const html = `<!doctype html><html><head><title>Client Challenge</title><link href="/_fs-ch-1T1wmsGaOgGaSxcX/assets/styles.css" rel="stylesheet" /></head></html>`;
-  assert.match(detectAntiBotChallenge(html), /Client Challenge/);
-  assert.throws(() => parsePriceFromHtml(html, "INR"), /anti-bot "Client Challenge"/);
-});
-
-test("parsePriceFromHtml selects matching expectedCurrency from JSON-LD offers", () => {
-  const html = `<html><head><script type="application/ld+json">${JSON.stringify({
-    "@type": "Product",
-    name: "Control Ultimate Edition",
-    offers: [
-      { "@type": "Offer", price: "39.99", priceCurrency: "USD" },
-      { "@type": "Offer", price: "749.00", priceCurrency: "INR" },
-    ],
-  })}</script></head></html>`;
-  const parsed = parsePriceFromHtml(html, "INR");
-  assert.equal(parsed.currency, "INR");
-  assert.equal(parsed.currentPrice, 749);
-});
-
-test("runGmgMonitor preserves last valid snapshot when GMG returns Client Challenge", async () => {
-  const supabase = createMockSupabase({
-    trackedGames: [
-      {
-        id: "tg-gmg-1", user_id: "u-1", game_id: "g-1", edition: "Control Ultimate Edition", gmg_region_code: "IN",
-        game: { id: "g-1", title: "CONTROL Ultimate Edition" },
-        alert_rules: [{ id: "r-1", store: "gmg", alert_type: "target_price", is_enabled: true }],
-      },
-    ],
-    storeProducts: [
-      {
-        id: "sp-gmg-1", store: "gmg", game_id: "g-1", region_code: "IN",
-        edition: "Control Ultimate Edition", product_title: "CONTROL Ultimate Edition",
-        product_url: "https://www.greenmangaming.com/games/control-ultimate-edition-pc/",
-        is_verified: false,
-      },
-    ],
-  });
-
-  const fetchImpl = async () => new Response(
-    `<!doctype html><html><head><title>Client Challenge</title></head></html>`,
-    { status: 200 },
-  );
-
-  const { status, body } = await runGmgMonitor(supabase, { fetchImpl });
-  assert.equal(status, 502);
-  assert.equal(body.packagesChecked, 0);
-  assert.equal(body.packagesFailed, 1);
-  assert.match(body.failures[0].message, /Client Challenge/);
-  assert.equal(supabase.state.updatedProducts.length, 0);
-  assert.equal(supabase.state.rpcCalls.filter((c) => c.fn === "process_store_price_snapshot").length, 0);
 });

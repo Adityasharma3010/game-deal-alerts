@@ -31,28 +31,18 @@ export async function getSteamGameDetails(steamAppId) {
 
 export async function saveTrackedGame({
   steamAppId, title, coverImageUrl, edition, steamPackageId, alerts,
-  alertType, targetPrice, minimumDiscount, storeSelection = "steam",
-  gmgProductUrl = "", regionCode = "IN",
+  alertType, targetPrice, minimumDiscount, regionCode = "IN",
 }) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
 
   const normalizedAlerts = alerts?.length ? alerts : [{ type: alertType, targetPrice, minimumDiscount }];
-  const wantsSteam = storeSelection === "steam" || storeSelection === "both";
-  const wantsGmg = storeSelection === "gmg" || storeSelection === "both";
-  if (wantsSteam && !(Number(steamPackageId) > 0)) {
-    throw new Error("Steam has not provided a verified package for this edition. Choose GMG only or select another edition.");
+  if (!(Number(steamPackageId) > 0)) {
+    throw new Error("Steam has not provided a verified package for this edition. Select another edition.");
   }
-  if (wantsGmg) {
-    let parsed;
-    try { parsed = new URL(gmgProductUrl); } catch { throw new Error("Enter the exact Green Man Gaming product URL."); }
-    if (parsed.protocol !== "https:" || !/(^|\.)greenmangaming\.com$/i.test(parsed.hostname)) {
-      throw new Error("GMG URLs must use the official https://www.greenmangaming.com domain.");
-    }
-    if (!/^[A-Z]{2}$/.test(String(regionCode || "").toUpperCase())) {
-      throw new Error("Choose a valid two-letter region code.");
-    }
+  if (!/^[A-Z]{2}$/.test(String(regionCode || "").toUpperCase())) {
+    throw new Error("Choose a valid two-letter region code.");
   }
 
   const { data, error } = await supabase.rpc("track_game_with_store_rules", {
@@ -60,9 +50,9 @@ export async function saveTrackedGame({
     p_title: title,
     p_cover_image_url: coverImageUrl,
     p_edition: edition,
-    p_steam_package_id: Number(steamPackageId) > 0 ? Number(steamPackageId) : null,
-    p_store_selection: storeSelection,
-    p_gmg_product_url: wantsGmg ? gmgProductUrl.trim() : null,
+    p_steam_package_id: Number(steamPackageId),
+    p_store_selection: "steam",
+    p_gmg_product_url: null,
     p_region_code: String(regionCode || "IN").toUpperCase(),
     p_alerts: normalizedAlerts.map((alert) => ({
       type: alert.type,
@@ -85,9 +75,7 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore) {
   const ruleCurrency = getRegion(trackedGame.gmg_region_code)?.currency;
   if (!ruleCurrency) throw new Error("This game's region has no configured currency. Update its region before editing price alerts.");
 
-  const expandStore = (store) => store === "both" ? ["steam", "gmg"] : [store];
-  const stores = [...new Set((existing ?? []).flatMap((rule) => expandStore(rule.store)).filter((store) => ["steam", "gmg"].includes(store)))];
-  if (!stores.length) throw new Error("No monitored stores were found for this game.");
+  const stores = ["steam"];
 
   for (const store of stores) {
     const desiredRules = Array.isArray(rulesByStore?.[store]) ? rulesByStore[store] : [];
