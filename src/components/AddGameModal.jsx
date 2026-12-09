@@ -5,8 +5,10 @@ import { BlindsButton } from "./MotionPrimitives";
 import { getMyRegionalPreference, SUPPORTED_REGIONS, getRegion } from "../services/regions";
 import {
   searchSteamGames,
+  searchEpicGames,
   getSteamGameDetails,
   saveTrackedGame,
+  saveEpicTrackedGame,
 } from "../services/games";
 
 const initialAlert = {
@@ -20,6 +22,7 @@ const initialAlert = {
 };
 
 export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
+  const [storefront, setStorefront] = useState("steam");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [selectedGame, setSelectedGame] = useState(null);
@@ -172,20 +175,33 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     });
 
     try {
-      const games = await searchSteamGames(query);
-
-      transitionLayout(() => {
-        setResults(games);
-      });
-
-      if (!games.length) {
+      if (storefront === "epic") {
+        const epicData = await searchEpicGames(query, regionCode);
         transitionLayout(() => {
-          setError("No matching games found. Try another search.");
+          setResults(epicData.games || []);
+          if (epicData.regionCode) setRegionCode(epicData.regionCode);
         });
+        if (!epicData.games?.length) {
+          transitionLayout(() => {
+            setError("No matching Epic Games Store listings found. Try another search.");
+          });
+        }
+      } else {
+        const games = await searchSteamGames(query);
+
+        transitionLayout(() => {
+          setResults(games);
+        });
+
+        if (!games.length) {
+          transitionLayout(() => {
+            setError("No matching games found. Try another search.");
+          });
+        }
       }
     } catch (err) {
       transitionLayout(() => {
-        setError(err.message || "Unable to search Steam right now.");
+        setError(err.message || `Unable to search ${storefront === "epic" ? "Epic Games Store" : "Steam"} right now.`);
       });
     } finally {
       setLoadingSearch(false);
@@ -193,6 +209,25 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   }
 
   async function handleSelectGame(game, targetRegion = regionCode) {
+    if (storefront === "epic") {
+      transitionLayout(() => {
+        setSelectedGame(game);
+        const epicEdition = {
+          id: `epic-${game.id}`,
+          label: game.title,
+          packageId: null,
+          currentPrice: game.currentPrice,
+          originalPrice: game.originalPrice,
+          currency: game.currency || "USD",
+          storeUrl: game.storeUrl,
+        };
+        setEditions([epicEdition]);
+        setEdition(epicEdition.id);
+        setError("");
+      });
+      return;
+    }
+
     transitionLayout(() => {
       setSelectedGame(null);
       setEditions([]);
@@ -282,15 +317,27 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     await animateClose({ keepMounted: true });
 
     try {
-      await saveTrackedGame({
-        steamAppId: selectedGame.steamAppId,
-        title: selectedGame.title,
-        coverImageUrl: selectedGame.coverImageUrl,
-        edition: selectedEdition.label,
-        steamPackageId: selectedEdition.packageId ?? null,
-        alerts: selectedAlerts,
-        regionCode,
-      });
+      if (storefront === "epic") {
+        await saveEpicTrackedGame({
+          title: selectedGame.title,
+          coverImageUrl: selectedGame.coverImageUrl,
+          edition: selectedEdition.label,
+          epicProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl,
+          regionCode,
+          currency: selectedEdition.currency || "USD",
+          alerts: selectedAlerts,
+        });
+      } else {
+        await saveTrackedGame({
+          steamAppId: selectedGame.steamAppId,
+          title: selectedGame.title,
+          coverImageUrl: selectedGame.coverImageUrl,
+          edition: selectedEdition.label,
+          steamPackageId: selectedEdition.packageId ?? null,
+          alerts: selectedAlerts,
+          regionCode,
+        });
+      }
 
       await onSaved();
       onClose();
@@ -341,11 +388,42 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
               RADAR TARGET // DEPLOYMENT
             </p>
             <h2 id="add-game-title" className="font-display text-2xl font-bold text-[var(--gp-text)]">
-              Deploy Steam Target
+              {storefront === "epic" ? "Deploy Epic Target" : "Deploy Steam Target"}
             </h2>
             <p className="mt-1 text-xs text-[var(--gp-muted)]">
-              Scan Steam catalog, lock an exact edition, and arm alert triggers.
+              {storefront === "epic"
+                ? "Scan Epic Games Store, lock a listing, and arm alert triggers."
+                : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
             </p>
+            <div className="mt-3 inline-flex rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1">
+              {[
+                { id: "steam", label: "STEAM" },
+                { id: "epic", label: "EPIC GAMES" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (storefront === tab.id) return;
+                    transitionLayout(() => {
+                      setStorefront(tab.id);
+                      setSelectedGame(null);
+                      setResults([]);
+                      setEditions([]);
+                      setEdition("");
+                      setError("");
+                    });
+                  }}
+                  className={`rounded-lg px-3 py-1 font-mono-num text-[10px] font-bold tracking-wider transition ${
+                    storefront === tab.id
+                      ? "bg-[var(--gp-accent)] text-[#06110e]"
+                      : "text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <button
@@ -366,8 +444,12 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 className={fieldClass}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search Steam catalog (e.g. Cyberpunk 2077)..."
-                aria-label="Search Steam games"
+                placeholder={
+                  storefront === "epic"
+                    ? "Search Epic Games Store (e.g. Cyberpunk 2077)..."
+                    : "Search Steam catalog (e.g. Cyberpunk 2077)..."
+                }
+                aria-label={storefront === "epic" ? "Search Epic games" : "Search Steam games"}
                 minLength={2}
                 maxLength={100}
               />
@@ -377,7 +459,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 className="shrink-0 rounded-xl px-5 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
                 disabled={loadingSearch}
               >
-                {loadingSearch ? "SCANNING..." : "SCAN STEAM"}
+                {loadingSearch ? "SCANNING..." : storefront === "epic" ? "SCAN EPIC" : "SCAN STEAM"}
               </BlindsButton>
             </form>
 
@@ -385,7 +467,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
               <div className="custom-scrollbar max-h-64 space-y-2 overflow-y-auto">
                 {results.map((game) => (
                   <button
-                    key={game.steamAppId}
+                    key={game.steamAppId || game.id}
                     type="button"
                     disabled={loadingDetails || loadingSearch}
                     onClick={() => handleSelectGame(game)}
@@ -407,7 +489,9 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                         {game.title}
                       </span>
                       <span className="mt-1 block text-xs text-slate-500">
-                        Steam app ID: {game.steamAppId}
+                        {storefront === "epic"
+                          ? `Epic Store · ${game.currency || "USD"} ${game.currentPrice ?? "—"}`
+                          : `Steam app ID: ${game.steamAppId}`}
                       </span>
                     </span>
 

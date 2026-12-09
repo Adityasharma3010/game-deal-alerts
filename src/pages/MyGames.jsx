@@ -277,6 +277,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     return [...byType.values()];
   })();
   const regionCode = String(game.gmgRegionCode || "IN").toUpperCase();
+  const isEpic = game.rules.some((rule) => rule.store === "epic");
   const isActive = formatAlertStatus(game.rules) === "Active";
   const price = (value, currency = "INR") =>
     new Intl.NumberFormat("en-IN", {
@@ -494,7 +495,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
               style={{ color: "#ffffff" }}
               className="shrink-0 whitespace-nowrap rounded-lg border border-white/15 bg-black/75 px-2.5 py-1 font-mono-num text-[10px] font-bold backdrop-blur-md"
             >
-              STEAM · {regionCode}
+              {isEpic ? "EPIC" : "STEAM"} · {regionCode}
             </span>
             <span
               style={isActive ? undefined : { color: "#e2e8f0" }}
@@ -614,17 +615,20 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
               <TypewriterText text={localizeGameTitle(game.title, lang)} triggerKey={`${lang}-${game.id}`} duration={0.28} />
             </h3>
             <div className="flex shrink-0 items-center gap-2">
-              {game.steamAppId && (
+              {(game.steamAppId || snapshot?.store_product?.product_url) && (
                 <a
-                  href={snapshot?.store_product?.product_url || `https://store.steampowered.com/app/${game.steamAppId}/`}
+                  href={
+                    snapshot?.store_product?.product_url ||
+                    (game.steamAppId ? `https://store.steampowered.com/app/${game.steamAppId}/` : "https://store.epicgames.com/en-US/browse")
+                  }
                   target="_blank"
                   rel="noreferrer"
                   onClick={(e) => e.stopPropagation()}
                   style={{ color: "#cbd5e1" }}
-                  title="Open on Steam Store"
+                  title={isEpic ? "Open on Epic Games Store" : "Open on Steam Store"}
                   className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
                 >
-                  Steam ↗
+                  {isEpic ? "Epic ↗" : "Steam ↗"}
                 </a>
               )}
               <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">

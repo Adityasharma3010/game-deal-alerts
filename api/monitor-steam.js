@@ -265,9 +265,66 @@ export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
     };
   });
 
+  // Monitor any active Epic Games Store tracked titles via CheapShark's Epic feed (storeID=25, USD).
+  const epicEligible = (trackedGames || []).filter((game) =>
+    (game.alert_rules || []).some((rule) => rule.is_enabled && rule.store === "epic") &&
+    game.game?.id,
+  );
+  let epicEventsCreated = 0;
+  for (const epicGame of epicEligible) {
+    try {
+      const regionCode = String(epicGame.gmg_region_code || "US").toUpperCase();
+      const { data: epicProduct } = await supabase
+        .from("store_products")
+        .select("id, currency, is_verified, last_checked_at")
+        .eq("store", "epic")
+        .eq("game_id", epicGame.game.id)
+        .eq("region_code", regionCode)
+        .maybeSingle();
+      if (!epicProduct?.id) continue;
+
+      const csUrl = `https://www.cheapshark.com/api/1.0/deals?storeID=25&title=${encodeURIComponent(epicGame.edition || epicGame.game.title)}&pageSize=5`;
+      const csRes = await fetchWithRetry(
+        csUrl,
+        { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) },
+        { fetchImpl },
+      );
+      if (!csRes.ok) continue;
+      const deals = await csRes.json();
+      const match = (Array.isArray(deals) ? deals : []).find(
+        (d) =>
+          d?.title?.toLowerCase() === (epicGame.edition || "").toLowerCase() ||
+          d?.title?.toLowerCase().includes((epicGame.game.title || "").toLowerCase()),
+      ) || deals?.[0];
+      if (!match) continue;
+
+      const currentPrice = Number(match.salePrice);
+      const normalPrice = Number(match.normalPrice);
+      if (!Number.isFinite(currentPrice) || currentPrice < 0) continue;
+      if (String(epicProduct.currency || "").toUpperCase() !== "USD") continue;
+
+      const originalPrice = Number.isFinite(normalPrice) && normalPrice > currentPrice ? normalPrice : null;
+      const discountPercent = Math.max(0, Math.min(100, Math.round(Number(match.savings) || 0)));
+
+      await supabase
+        .from("store_products")
+        .update({ last_checked_at: new Date().toISOString(), is_verified: true })
+        .eq("id", epicProduct.id);
+
+      const { data: epicRecorded } = await supabase.rpc("process_epic_price_snapshot", {
+        p_store_product_id: epicProduct.id,
+        p_price: currentPrice,
+        p_original_price: originalPrice,
+        p_discount_percent: discountPercent,
+        p_is_first_listing: !epicProduct.is_verified,
+      });
+      epicEventsCreated += Number(epicRecorded?.eventsCreated || 0);
+    } catch { /* preserve other products if one Epic check fails */ }
+  }
+
   const successful = results.filter((result) => result?.ok);
   const failed = results.filter((result) => result && !result.ok);
-  const eventsCreated = successful.reduce((sum, result) => sum + result.value.eventsCreated, 0);
+  const eventsCreated = successful.reduce((sum, result) => sum + result.value.eventsCreated, 0) + epicEventsCreated;
   let emailDelivery;
   try {
     emailDelivery = await sendPendingAlertEmails(supabase);

@@ -3,8 +3,7 @@ import gsap from "gsap";
 import { updateTrackedGameRules } from "../services/games";
 import { getRegion } from "../services/regions";
 
-const STORE_ORDER = ["steam"];
-const STORE_LABELS = { steam: "Steam" };
+const STORE_LABELS = { steam: "Steam", epic: "Epic Games" };
 
 function buildStoreConfig(rules, store) {
   const matching = rules.filter((rule) =>
@@ -23,13 +22,14 @@ function buildStoreConfig(rules, store) {
 }
 
 export default function EditGameAlertsModal({ game, onClose, onSaved }) {
-  const selectedStores = useMemo(() => ["steam"], []);
+  const detectedStore = game.rules.some((r) => r.store === "epic") ? "epic" : "steam";
+  const selectedStores = useMemo(() => [detectedStore], [detectedStore]);
   const region = getRegion(game.gmgRegionCode || "IN");
   const currency = region?.currency || game.rules.find((rule) => rule.currency)?.currency || "INR";
   const [activeStore, setActiveStore] = useState(selectedStores[0] || "steam");
-  const [configs, setConfigs] = useState(() => Object.fromEntries(
-    STORE_ORDER.map((store) => [store, buildStoreConfig(game.rules, store)]),
-  ));
+  const [configs, setConfigs] = useState(() => ({
+    [detectedStore]: buildStoreConfig(game.rules, detectedStore),
+  }));
   const overlayRef = useRef(null);
   const dialogRef = useRef(null);
   const conditionRefs = useRef([]);

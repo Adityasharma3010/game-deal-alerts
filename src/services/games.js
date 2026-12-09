@@ -15,6 +15,51 @@ export async function searchSteamGames(query) {
   return payload.games ?? [];
 }
 
+export async function searchEpicGames(query, regionCode = "IN") {
+  const cc = String(regionCode || "IN").trim().toUpperCase();
+  const response = await fetch(
+    `/api/epic-search?q=${encodeURIComponent(query.trim())}&cc=${encodeURIComponent(cc)}`,
+  );
+
+  const payload = await response.json();
+
+  if (!response.ok) {
+    throw new Error(payload.error || "Epic Games Store search failed.");
+  }
+
+  return {
+    regionCode: payload.regionCode || "US",
+    games: payload.games ?? [],
+  };
+}
+
+export async function saveEpicTrackedGame({
+  title, coverImageUrl, edition, epicProductUrl, regionCode = "US", currency = "USD", alerts,
+}) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
+
+  const { data, error } = await supabase.rpc("track_epic_game_with_rules", {
+    p_title: title,
+    p_cover_image_url: coverImageUrl || null,
+    p_edition: edition || title,
+    p_epic_product_url: epicProductUrl,
+    p_region_code: String(regionCode || "US").toUpperCase(),
+    p_currency: String(currency || "USD").toUpperCase(),
+    p_alerts: alerts.map((alert) => ({
+      type: alert.type,
+      target_price: alert.type === "target_price" ? Number(alert.targetPrice) : null,
+      minimum_discount:
+        alert.type === "minimum_discount" || alert.type === "smaller_deal"
+          ? Number(alert.minimumDiscount)
+          : null,
+    })),
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function getSteamGameDetails(steamAppId, regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const response = await fetch(
@@ -203,6 +248,7 @@ export function formatStores(rules = []) {
       rules
         .filter((rule) => rule.enabled)
         .flatMap((rule) => {
+          if (rule.store === "epic") return ["Epic Games"];
           if (rule.store === "both" || rule.store === "steam") return ["Steam"];
           return [];
         }),
