@@ -12,9 +12,37 @@ import {
   updateTrackedGameRules,
 } from "../services/games";
 
+function defaultTargetPriceForCurrency(currency, currentPrice = null) {
+  const num = Number(currentPrice);
+  if (Number.isFinite(num) && num > 0) {
+    return (Math.round(num * 0.8 * 100) / 100).toFixed(2);
+  }
+  const code = String(currency || "INR").toUpperCase();
+  if (code === "INR") return "1599.00";
+  if (code === "JPY") return "2999";
+  if (code === "KRW") return "29900";
+  return "19.99";
+}
+
+function titlesMatchStore(steamTitle, epicTitle) {
+  const clean = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/[™®©:–—-]/g, " ")
+      .replace(/\b(ultimate|deluxe|premium|complete|definitive|enhanced|edition|goty)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const a = clean(steamTitle);
+  const b = clean(epicTitle);
+  if (!a || !b) return false;
+  if (b.includes(a) || a.includes(b)) return true;
+  const words = a.split(" ").filter((w) => w.length >= 3);
+  return words.length > 0 && words.every((w) => b.includes(w));
+}
+
 const initialAlert = {
   targetPriceEnabled: false,
-  targetPrice: "1599.60",
+  targetPrice: "1599.00",
   minimumDiscountEnabled: true,
   minimumDiscount: "10",
   smallerDealEnabled: false,
@@ -51,11 +79,20 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   const [alert, setAlert] = useState(initialAlert);
   const [regionCode, setRegionCode] = useState("IN");
   const [regionLoading, setRegionLoading] = useState(true);
+  const targetPriceEditedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     getMyRegionalPreference()
-      .then((preference) => { if (active) setRegionCode(preference.regionCode); })
+      .then((preference) => {
+        if (!active) return;
+        const nextRegion = preference.regionCode;
+        setRegionCode(nextRegion);
+        if (!targetPriceEditedRef.current) {
+          const cur = getRegion(nextRegion)?.currency || "INR";
+          setAlert((prev) => ({ ...prev, targetPrice: defaultTargetPriceForCurrency(cur) }));
+        }
+      })
       .catch(() => { /* Keep the backward-compatible IN default if the profile cannot be read. */ })
       .finally(() => { if (active) setRegionLoading(false); });
     return () => { active = false; };
@@ -224,6 +261,12 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         };
         setEditions([epicEdition]);
         setEdition(epicEdition.id);
+        if (!targetPriceEditedRef.current) {
+          setAlert((prev) => ({
+            ...prev,
+            targetPrice: defaultTargetPriceForCurrency(epicEdition.currency || "USD", epicEdition.currentPrice),
+          }));
+        }
         setError("");
       });
       return;
@@ -252,6 +295,15 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         // Select the first real option returned by Steam.
         const firstEdition = details.editions[0];
         setEdition(firstEdition?.id || "");
+        if (!targetPriceEditedRef.current && firstEdition) {
+          setAlert((prev) => ({
+            ...prev,
+            targetPrice: defaultTargetPriceForCurrency(
+              firstEdition.currency || details.currency || getRegion(targetRegion)?.currency,
+              firstEdition.currentPrice,
+            ),
+          }));
+        }
         if (firstEdition && !firstEdition.packageId) {
           setAlert((prev) => ({ ...prev, firstListingEnabled: true }));
         }
@@ -309,6 +361,27 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
       return;
     }
 
+    // Verify Epic Games Store availability BEFORE saving when storefront is "both".
+    let epicMatchUrl = null;
+    if (storefront === "both") {
+      try {
+        const epicData = await searchEpicGames(selectedGame.title, "US");
+        const matchedEpic = (epicData?.games || []).find((g) => titlesMatchStore(selectedGame.title, g.title));
+        if (!matchedEpic) {
+          transitionLayout(() => {
+            setError(`"${selectedGame.title}" was not found on Epic Games Store. Switch to STEAM only to track it.`);
+          });
+          return;
+        }
+        epicMatchUrl = matchedEpic.storeUrl;
+      } catch {
+        transitionLayout(() => {
+          setError("Could not verify Epic Games Store availability right now. Switch to STEAM or try again.");
+        });
+        return;
+      }
+    }
+
     setSaving(true);
     setError("");
     onSavingChange?.(true);
@@ -318,11 +391,6 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     await animateClose({ keepMounted: true });
 
     try {
-      let epicMatchUrl = null;
-      if (storefront === "both") {
-        const epicData = await searchEpicGames(selectedGame.title, "US").catch(() => ({ games: [] }));
-        epicMatchUrl = epicData?.games?.[0]?.storeUrl || null;
-      }
       if (storefront === "epic") {
         await saveEpicTrackedGame({
           title: selectedGame.title,
@@ -425,6 +493,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                   type="button"
                   onClick={() => {
                     if (storefront === tab.id) return;
+                    targetPriceEditedRef.current = false;
                     transitionLayout(() => {
                       setStorefront(tab.id);
                       setSelectedGame(null);
@@ -432,6 +501,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       setEditions([]);
                       setEdition("");
                       setError("");
+                      const cur = tab.id === "epic" ? "USD" : getRegion(regionCode)?.currency || "INR";
+                      setAlert((prev) => ({ ...prev, targetPrice: defaultTargetPriceForCurrency(cur) }));
                     });
                   }}
                   className={`rounded-lg px-3 py-1 font-mono-num text-[10px] font-bold tracking-wider transition ${
@@ -626,7 +697,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       </span>
                     </span>
                     <span className="mt-1 block text-xs text-[var(--gp-muted)]">Notify when the price reaches or drops below your amount.</span>
-                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Target price ({storefront === "epic" ? "USD" : getRegion(regionCode)?.currency || "currency"})</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => setAlert((current) => ({ ...current, targetPrice: event.target.value }))} /></span>}
+                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Target price ({storefront === "epic" ? "USD" : getRegion(regionCode)?.currency || "currency"})</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => { targetPriceEditedRef.current = true; setAlert((current) => ({ ...current, targetPrice: event.target.value })); }} /></span>}
                   </span>
                 </label>
 

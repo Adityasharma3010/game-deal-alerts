@@ -193,7 +193,12 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
   const [soundOn, setSoundOn] = useState(true);
   const [ostMuted, setOstMuted] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
-  const [media, setMedia] = useState(() => (game.steamAppId ? mediaCache.get(game.steamAppId) || null : null));
+  const hasSteamRule = game.rules.some((rule) => rule.store === "steam" || rule.store === "both");
+  const hasEpicRule = game.rules.some((rule) => rule.store === "epic");
+  const mediaMode = hasSteamRule && hasEpicRule ? "both" : hasEpicRule ? "epic" : "steam";
+  const mediaCacheKey = `${mediaMode}:${game.steamAppId || game.title}`;
+
+  const [media, setMedia] = useState(() => mediaCache.get(mediaCacheKey) || null);
   const [themeAudio, setThemeAudio] = useState(() => (game.title ? themeCache.get(game.title) || null : null));
   const [shotIdx, setShotIdx] = useState(0);
   const [ostTrackIdx, setOstTrackIdx] = useState(0);
@@ -223,18 +228,46 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
   }, []);
 
   useEffect(() => {
-    if (!hovered || !game.steamAppId || media) return undefined;
+    if (!hovered || media) return undefined;
     let active = true;
-    fetch(`/api/steam-media?appId=${encodeURIComponent(game.steamAppId)}`)
-      .then((res) => (res.ok ? res.json() : null))
+
+    const fetchSteamMedia = () =>
+      game.steamAppId
+        ? fetch(`/api/steam-media?appId=${encodeURIComponent(game.steamAppId)}`).then((res) =>
+            res.ok ? res.json() : Promise.reject(new Error("steam-media-failed")),
+          )
+        : Promise.reject(new Error("no-steam-app"));
+
+    const fetchEpicMedia = () =>
+      game.title
+        ? fetch(`/api/epic-media?title=${encodeURIComponent(game.title)}`).then((res) =>
+            res.ok ? res.json() : Promise.reject(new Error("epic-media-failed")),
+          )
+        : Promise.reject(new Error("no-epic-title"));
+
+    const request =
+      mediaMode === "epic"
+        ? fetchEpicMedia()
+        : mediaMode === "both"
+          ? Promise.any([
+              fetchSteamMedia().then((p) =>
+                p?.hlsUrl || p?.trailerUrl || p?.screenshots?.length ? p : Promise.reject(new Error("empty")),
+              ),
+              fetchEpicMedia().then((p) =>
+                p?.hlsUrl || p?.trailerUrl || p?.screenshots?.length ? p : Promise.reject(new Error("empty")),
+              ),
+            ])
+          : fetchSteamMedia();
+
+    request
       .then((payload) => {
         if (!active || !payload) return;
-        mediaCache.set(game.steamAppId, payload);
+        mediaCache.set(mediaCacheKey, payload);
         setMedia(payload);
       })
       .catch(() => { /* fallback to static artwork */ });
     return () => { active = false; };
-  }, [hovered, game.steamAppId, media]);
+  }, [hovered, media, mediaMode, mediaCacheKey, game.steamAppId, game.title]);
 
   useEffect(() => {
     if (!hovered || !game.title || themeAudio) return undefined;
@@ -277,8 +310,6 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     return [...byType.values()];
   })();
   const regionCode = String(game.gmgRegionCode || "IN").toUpperCase();
-  const hasSteamRule = game.rules.some((rule) => rule.store === "steam" || rule.store === "both");
-  const hasEpicRule = game.rules.some((rule) => rule.store === "epic");
   const isEpic = hasEpicRule && !hasSteamRule;
   const storeBadgeLabel = hasSteamRule && hasEpicRule ? "STEAM + EPIC" : isEpic ? "EPIC" : "STEAM";
   const isActive = formatAlertStatus(game.rules) === "Active";

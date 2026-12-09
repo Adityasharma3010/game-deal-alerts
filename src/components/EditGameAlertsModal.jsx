@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
-import { updateTrackedGameRules } from "../services/games";
+import { searchEpicGames, updateTrackedGameRules } from "../services/games";
 import { getRegion } from "../services/regions";
 
 const STORE_ORDER = ["steam", "epic"];
@@ -108,7 +108,31 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
     setBusy(true);
     setError("");
     try {
-      await updateTrackedGameRules(game.id, rulesByStore);
+      let epicUrl = null;
+      if (rulesByStore.epic?.length > 0 && !game.rules.some((r) => r.store === "epic")) {
+        const epicData = await searchEpicGames(game.title, "US");
+        const clean = (s) =>
+          String(s || "")
+            .toLowerCase()
+            .replace(/[™®©:–—-]/g, " ")
+            .replace(/\b(ultimate|deluxe|premium|complete|definitive|enhanced|edition|goty)\b/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        const a = clean(game.title);
+        const words = a.split(" ").filter((w) => w.length >= 3);
+        const match = (epicData?.games || []).find((g) => {
+          const b = clean(g.title);
+          return b.includes(a) || a.includes(b) || (words.length > 0 && words.every((w) => b.includes(w)));
+        });
+        if (!match) {
+          setActiveStore("epic");
+          setError(`"${game.title}" is not available on Epic Games Store.`);
+          setBusy(false);
+          return;
+        }
+        epicUrl = match.storeUrl;
+      }
+      await updateTrackedGameRules(game.id, rulesByStore, epicUrl);
       animateClose(() => { onClose(); void onSaved(); }, true);
     } catch (e) {
       setError(e.message || "Unable to update alert rules.");
