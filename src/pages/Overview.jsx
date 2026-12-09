@@ -75,30 +75,44 @@ export default function Overview() {
     setComparing(true);
     setCompareError("");
     try {
-      const [steamSearchRes, epicSearchRes] = await Promise.all([
-        fetch(`/api/steam-search?q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : { games: [] })),
-        fetch(`/api/epic-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`).then((r) =>
-          r.ok ? r.json() : { games: [], regionCode: "US" },
-        ),
+      const [steamRes, epicRes] = await Promise.all([
+        fetch(`/api/steam-search?q=${encodeURIComponent(q)}`),
+        fetch(`/api/epic-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`),
       ]);
-      const topSteam = steamSearchRes?.games?.[0] || null;
-      const steamDetails = topSteam?.steamAppId
-        ? await fetch(
-            `/api/steam-details?appid=${encodeURIComponent(topSteam.steamAppId)}&cc=${encodeURIComponent(userRegion)}`,
-          )
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null)
-        : null;
+      const steamSearchRes = await steamRes.json().catch(() => ({}));
+      const epicSearchRes = await epicRes.json().catch(() => ({}));
+
+      if (!steamRes.ok && !epicRes.ok) {
+        throw new Error(steamSearchRes?.error || epicSearchRes?.error || "Storefront search timed out.");
+      }
+
+      const steamCandidates = (steamSearchRes?.games || []).slice(0, 3);
+      let steamDetails = null;
+      let matchedSteam = null;
+      for (const candidate of steamCandidates) {
+        if (!candidate?.steamAppId) continue;
+        const detRes = await fetch(
+          `/api/steam-details?appid=${encodeURIComponent(candidate.steamAppId)}&cc=${encodeURIComponent(userRegion)}`,
+        ).catch(() => null);
+        if (detRes?.ok) {
+          steamDetails = await detRes.json().catch(() => null);
+          matchedSteam = candidate;
+          break;
+        }
+      }
+
       setCompareResult({
         query: q,
+        steamError: !steamRes.ok ? steamSearchRes?.error || "Steam search timed out." : null,
+        epicError: !epicRes.ok ? epicSearchRes?.error || "Epic search timed out." : null,
         steam: steamDetails
           ? {
-              title: steamDetails.game?.title || topSteam.title,
-              coverImageUrl: steamDetails.game?.coverImageUrl || topSteam.coverImageUrl,
+              title: steamDetails.game?.title || matchedSteam.title,
+              coverImageUrl: steamDetails.game?.coverImageUrl || matchedSteam.coverImageUrl,
               regionCode: steamDetails.regionCode || userRegion,
               currency: steamDetails.currency || "INR",
               editions: (steamDetails.editions || []).slice(0, 3),
-              storeUrl: topSteam.storeUrl,
+              storeUrl: matchedSteam.storeUrl,
             }
           : null,
         epic: {
@@ -568,7 +582,9 @@ export default function Overview() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[var(--gp-muted)]">No matching Steam full-game listing found.</p>
+                <p className="text-xs text-[var(--gp-muted)]">
+                  {compareResult.steamError || "No matching Steam full-game listing found."}
+                </p>
               )}
             </div>
 
@@ -601,7 +617,9 @@ export default function Overview() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[var(--gp-muted)]">No matching Epic Games Store offer found.</p>
+                <p className="text-xs text-[var(--gp-muted)]">
+                  {compareResult.epicError || "No matching Epic Games Store offer found."}
+                </p>
               )}
             </div>
           </div>

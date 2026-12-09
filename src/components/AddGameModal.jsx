@@ -9,6 +9,7 @@ import {
   getSteamGameDetails,
   saveTrackedGame,
   saveEpicTrackedGame,
+  updateTrackedGameRules,
 } from "../services/games";
 
 const initialAlert = {
@@ -317,18 +318,23 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     await animateClose({ keepMounted: true });
 
     try {
+      let epicMatchUrl = null;
+      if (storefront === "both") {
+        const epicData = await searchEpicGames(selectedGame.title, "US").catch(() => ({ games: [] }));
+        epicMatchUrl = epicData?.games?.[0]?.storeUrl || null;
+      }
       if (storefront === "epic") {
         await saveEpicTrackedGame({
           title: selectedGame.title,
           coverImageUrl: selectedGame.coverImageUrl,
           edition: selectedEdition.label,
           epicProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl,
-          regionCode,
+          regionCode: "US",
           currency: selectedEdition.currency || "USD",
           alerts: selectedAlerts,
         });
       } else {
-        await saveTrackedGame({
+        const trackedId = await saveTrackedGame({
           steamAppId: selectedGame.steamAppId,
           title: selectedGame.title,
           coverImageUrl: selectedGame.coverImageUrl,
@@ -337,6 +343,13 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           alerts: selectedAlerts,
           regionCode,
         });
+        if (storefront === "both" && trackedId) {
+          await updateTrackedGameRules(
+            trackedId,
+            { steam: selectedAlerts, epic: selectedAlerts },
+            epicMatchUrl,
+          );
+        }
       }
 
       await onSaved();
@@ -388,17 +401,24 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
               RADAR TARGET // DEPLOYMENT
             </p>
             <h2 id="add-game-title" className="font-display text-2xl font-bold text-[var(--gp-text)]">
-              {storefront === "epic" ? "Deploy Epic Target" : "Deploy Steam Target"}
+              {storefront === "epic"
+                ? "Deploy Epic Target"
+                : storefront === "both"
+                  ? "Deploy Multi-Store Target"
+                  : "Deploy Steam Target"}
             </h2>
             <p className="mt-1 text-xs text-[var(--gp-muted)]">
               {storefront === "epic"
                 ? "Scan Epic Games Store, lock a listing, and arm alert triggers."
-                : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
+                : storefront === "both"
+                  ? "Track Steam edition + Epic Games Store together with unified alerts."
+                  : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
             </p>
             <div className="mt-3 inline-flex rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1">
               {[
                 { id: "steam", label: "STEAM" },
                 { id: "epic", label: "EPIC GAMES" },
+                { id: "both", label: "STEAM + EPIC" },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -606,7 +626,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       </span>
                     </span>
                     <span className="mt-1 block text-xs text-[var(--gp-muted)]">Notify when the price reaches or drops below your amount.</span>
-                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Target price ({getRegion(regionCode)?.currency || "currency"})</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => setAlert((current) => ({ ...current, targetPrice: event.target.value }))} /></span>}
+                    {alert.targetPriceEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Target price ({storefront === "epic" ? "USD" : getRegion(regionCode)?.currency || "currency"})</span><input className={fieldClass} type="number" min="0.01" step="0.01" required value={alert.targetPrice} onChange={(event) => setAlert((current) => ({ ...current, targetPrice: event.target.value }))} /></span>}
                   </span>
                 </label>
 
@@ -677,22 +697,30 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 <div className="space-y-2 rounded-lg border border-white/[0.07] p-3">
                   <div>
                     <p className="mb-1 block text-sm font-medium text-slate-200">Storefront region for this game</p>
-                    <Select
-                      value={regionCode}
-                      disabled={regionLoading || loadingDetails}
-                      ariaLabel="Storefront region for this game"
-                      onChange={(nextRegion) => {
-                        setRegionCode(nextRegion);
-                        if (selectedGame) {
-                          void handleSelectGame(selectedGame, nextRegion);
-                        }
-                      }}
-                      options={SUPPORTED_REGIONS.map((region) => ({
-                        value: region.code,
-                        label: `${region.name} (${region.code}) — ${region.currency}`,
-                      }))}
-                    />
-                    <p className="mt-1 text-xs leading-5 text-slate-500">Select the Steam storefront region for this game. It overrides your account default for this game only.</p>
+                    {storefront === "epic" ? (
+                      <p className="rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-3 py-2 font-mono-num text-xs text-cyan-200">
+                        United States (US) — USD (Epic catalog prices are currently fetched in USD)
+                      </p>
+                    ) : (
+                      <>
+                        <Select
+                          value={regionCode}
+                          disabled={regionLoading || loadingDetails}
+                          ariaLabel="Storefront region for this game"
+                          onChange={(nextRegion) => {
+                            setRegionCode(nextRegion);
+                            if (selectedGame) {
+                              void handleSelectGame(selectedGame, nextRegion);
+                            }
+                          }}
+                          options={SUPPORTED_REGIONS.map((region) => ({
+                            value: region.code,
+                            label: `${region.name} (${region.code}) — ${region.currency}`,
+                          }))}
+                        />
+                        <p className="mt-1 text-xs leading-5 text-slate-500">Select the Steam storefront region for this game. It overrides your account default for this game only.</p>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

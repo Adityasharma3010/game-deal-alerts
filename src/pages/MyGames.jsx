@@ -277,7 +277,10 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     return [...byType.values()];
   })();
   const regionCode = String(game.gmgRegionCode || "IN").toUpperCase();
-  const isEpic = game.rules.some((rule) => rule.store === "epic");
+  const hasSteamRule = game.rules.some((rule) => rule.store === "steam" || rule.store === "both");
+  const hasEpicRule = game.rules.some((rule) => rule.store === "epic");
+  const isEpic = hasEpicRule && !hasSteamRule;
+  const storeBadgeLabel = hasSteamRule && hasEpicRule ? "STEAM + EPIC" : isEpic ? "EPIC" : "STEAM";
   const isActive = formatAlertStatus(game.rules) === "Active";
   const price = (value, currency = "INR") =>
     new Intl.NumberFormat("en-IN", {
@@ -495,7 +498,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
               style={{ color: "#ffffff" }}
               className="shrink-0 whitespace-nowrap rounded-lg border border-white/15 bg-black/75 px-2.5 py-1 font-mono-num text-[10px] font-bold backdrop-blur-md"
             >
-              {isEpic ? "EPIC" : "STEAM"} · {regionCode}
+              {storeBadgeLabel} · {regionCode}
             </span>
             <span
               style={isActive ? undefined : { color: "#e2e8f0" }}

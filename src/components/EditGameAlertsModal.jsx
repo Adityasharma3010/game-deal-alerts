@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { updateTrackedGameRules } from "../services/games";
 import { getRegion } from "../services/regions";
 
+const STORE_ORDER = ["steam", "epic"];
 const STORE_LABELS = { steam: "Steam", epic: "Epic Games" };
 
 function buildStoreConfig(rules, store) {
@@ -22,14 +23,15 @@ function buildStoreConfig(rules, store) {
 }
 
 export default function EditGameAlertsModal({ game, onClose, onSaved }) {
-  const detectedStore = game.rules.some((r) => r.store === "epic") ? "epic" : "steam";
-  const selectedStores = useMemo(() => [detectedStore], [detectedStore]);
+  const selectedStores = useMemo(() => STORE_ORDER, []);
   const region = getRegion(game.gmgRegionCode || "IN");
-  const currency = region?.currency || game.rules.find((rule) => rule.currency)?.currency || "INR";
-  const [activeStore, setActiveStore] = useState(selectedStores[0] || "steam");
-  const [configs, setConfigs] = useState(() => ({
-    [detectedStore]: buildStoreConfig(game.rules, detectedStore),
-  }));
+  const steamCurrency = region?.currency || game.rules.find((rule) => rule.store !== "epic" && rule.currency)?.currency || "INR";
+  const initialStore = game.rules.some((r) => r.store === "steam" || r.store === "both") ? "steam" : "epic";
+  const [activeStore, setActiveStore] = useState(initialStore);
+  const [configs, setConfigs] = useState(() =>
+    Object.fromEntries(STORE_ORDER.map((store) => [store, buildStoreConfig(game.rules, store)])),
+  );
+  const currency = activeStore === "epic" ? "USD" : steamCurrency;
   const overlayRef = useRef(null);
   const dialogRef = useRef(null);
   const conditionRefs = useRef([]);
@@ -71,22 +73,19 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
   async function save(event) {
     event.preventDefault();
     const rulesByStore = {};
+    let totalRules = 0;
     for (const store of selectedStores) {
       const item = configs[store];
+      const storeCur = store === "epic" ? "USD" : steamCurrency;
       const rules = [
         ...(item.targetEnabled ? [{ type: "target_price", targetPrice: item.targetPrice }] : []),
         ...(item.discountEnabled ? [{ type: "minimum_discount", minimumDiscount: item.discount }] : []),
         ...(item.smallerEnabled ? [{ type: "smaller_deal", minimumDiscount: item.smallerDiscount }] : []),
         ...(item.firstEnabled ? [{ type: "first_listing" }] : []),
       ];
-      if (!rules.length) {
-        setActiveStore(store);
-        setError(`Keep at least one alert condition enabled for ${STORE_LABELS[store]}.`);
-        return;
-      }
       if (item.targetEnabled && !(Number(item.targetPrice) > 0)) {
         setActiveStore(store);
-        setError(`Enter a valid ${currency} target price for ${STORE_LABELS[store]}.`);
+        setError(`Enter a valid ${storeCur} target price for ${STORE_LABELS[store]}.`);
         return;
       }
       if (item.discountEnabled && !(Number(item.discount) >= 1 && Number(item.discount) <= 100)) {
@@ -100,6 +99,11 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
         return;
       }
       rulesByStore[store] = rules;
+      totalRules += rules.length;
+    }
+    if (totalRules === 0) {
+      setError("Keep at least one alert condition enabled on Steam or Epic Games.");
+      return;
     }
     setBusy(true);
     setError("");
@@ -123,12 +127,33 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
         <p className="mt-2 text-sm text-slate-400">{game.title} · {game.edition}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Stores</span>
-          {selectedStores.map((store) => <span key={store} className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${activeStore === store ? "border-emerald-300/30 bg-emerald-300/10 text-emerald-200" : "border-white/10 bg-white/[0.04] text-slate-400"}`}>{STORE_LABELS[store]}</span>)}
-          <span className="ml-1 text-xs text-slate-400">{region?.name || game.gmgRegionCode || "India"} · {currency}</span>
+          <span className="ml-1 text-xs text-slate-400">
+            {activeStore === "epic" ? "United States · USD" : `${region?.name || game.gmgRegionCode || "India"} · ${steamCurrency}`}
+          </span>
         </div>
-        {selectedStores.length > 1 && <div className="mt-4 flex gap-2" role="tablist" aria-label="Store alert settings">
-          {selectedStores.map((store) => <button key={store} type="button" role="tab" aria-selected={activeStore === store} onClick={() => { setActiveStore(store); setError(""); }} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${activeStore === store ? "border-emerald-300/30 bg-emerald-300/10 text-emerald-200" : "border-white/10 text-slate-400 hover:text-white"}`}>{STORE_LABELS[store]} alerts</button>)}
-        </div>}
+        <div className="mt-3 flex gap-2" role="tablist" aria-label="Store alert settings">
+          {selectedStores.map((store) => {
+            const cfg = configs[store];
+            const storeActive = cfg?.targetEnabled || cfg?.discountEnabled || cfg?.smallerEnabled || cfg?.firstEnabled;
+            return (
+              <button
+                key={store}
+                type="button"
+                role="tab"
+                aria-selected={activeStore === store}
+                onClick={() => { setActiveStore(store); setError(""); }}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                  activeStore === store
+                    ? "border-emerald-300/40 bg-emerald-300/15 text-emerald-200"
+                    : "border-white/10 text-slate-400 hover:text-white"
+                }`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${storeActive ? "bg-emerald-400" : "bg-slate-600"}`} />
+                {STORE_LABELS[store]}
+              </button>
+            );
+          })}
+        </div>
       </header>
       <form onSubmit={save} className="max-h-[65dvh] space-y-3 overflow-y-auto p-5">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{STORE_LABELS[activeStore]} alert conditions</p>

@@ -111,7 +111,7 @@ export async function saveTrackedGame({
   return data;
 }
 
-export async function updateTrackedGameRules(trackedGameId, rulesByStore) {
+export async function updateTrackedGameRules(trackedGameId, rulesByStore, epicProductUrl = null) {
   const [{ data: existing, error: readError }, { data: trackedGame, error: gameReadError }] = await Promise.all([
     supabase.from("alert_rules").select("id, alert_type, store").eq("tracked_game_id", trackedGameId),
     supabase.from("tracked_games").select("gmg_region_code").eq("id", trackedGameId).single(),
@@ -119,15 +119,25 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore) {
   if (readError) throw readError;
   if (gameReadError) throw gameReadError;
 
-  const ruleCurrency = getRegion(trackedGame.gmg_region_code)?.currency;
-  if (!ruleCurrency) throw new Error("This game's region has no configured currency. Update its region before editing price alerts.");
+  const steamCurrency = getRegion(trackedGame.gmg_region_code)?.currency;
+  if (!steamCurrency) throw new Error("This game's region has no configured currency. Update its region before editing price alerts.");
 
-  const stores = ["steam"];
+  const stores = ["steam", "epic"];
+
+  if (Array.isArray(rulesByStore?.epic) && rulesByStore.epic.length > 0) {
+    const { error: epicEnsureErr } = await supabase.rpc("ensure_epic_store_product", {
+      p_tracked_game_id: trackedGameId,
+      p_epic_product_url: epicProductUrl || null,
+      p_currency: "USD",
+    });
+    if (epicEnsureErr) throw epicEnsureErr;
+  }
 
   for (const store of stores) {
     const desiredRules = Array.isArray(rulesByStore?.[store]) ? rulesByStore[store] : [];
     const existingForStore = (existing ?? []).filter((rule) => rule.store === store || rule.store === "both");
     const desiredTypes = new Set(desiredRules.map((rule) => rule.type));
+    const storeCurrency = store === "epic" ? "USD" : steamCurrency;
 
     for (const current of existingForStore) {
       // A legacy "both" row is replaced with independent per-store rows.
@@ -147,7 +157,7 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore) {
           rule.type === "minimum_discount" || rule.type === "smaller_deal"
             ? Number(rule.minimumDiscount)
             : null,
-        currency: ruleCurrency,
+        currency: storeCurrency,
         is_enabled: true,
         notify_on_first_listing: rule.type === "first_listing",
       };

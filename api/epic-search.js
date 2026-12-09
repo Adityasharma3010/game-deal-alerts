@@ -123,7 +123,7 @@ export default async function handler(req, res) {
           count: 8,
         },
       }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(2500),
     });
 
     if (upstream.ok) {
