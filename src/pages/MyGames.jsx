@@ -9,10 +9,11 @@ import gsap from "gsap";
 import Hls from "hls.js";
 import {
   formatAlertStatus,
-
   getMyTrackedGames,
   removeTrackedGame,
+  setTrackedGamePaused,
 } from "../services/games";
+import { getMyPriceHistory } from "../services/stores";
 import AddGameModal from "../components/AddGameModal";
 import EditGameAlertsModal from "../components/EditGameAlertsModal";
 import GamePagination from "../components/GamePagination";
@@ -173,7 +174,20 @@ function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = tru
   );
 }
 
-function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
+function formatRelativeTime(iso) {
+  if (!iso) return null;
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 0) return null;
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
+
+function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, togglingPause, lang = "en" }) {
   const cardRef = useRef(null);
   const [hovered, setHovered] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
@@ -550,6 +564,22 @@ function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
                 {ostMuted ? "🔇" : "🎵"}
               </button>
             )}
+            {game.rules.length > 0 && (
+              <button
+                type="button"
+                disabled={togglingPause || removing}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePause?.(game, isActive);
+                }}
+                style={{ color: "#ffffff" }}
+                title={isActive ? (lang === "hi" ? "अलर्ट रोकें" : "Pause alerts") : (lang === "hi" ? "अलर्ट चालू करें" : "Resume alerts")}
+                aria-label={isActive ? `Pause alerts for ${game.title}` : `Resume alerts for ${game.title}`}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-black/80 font-mono-num text-[11px] backdrop-blur-md transition hover:border-[var(--gp-accent)] disabled:opacity-40"
+              >
+                {togglingPause ? "…" : isActive ? "⏸" : "▶"}
+              </button>
+            )}
             <button
               type="button"
               disabled={removing}
@@ -581,13 +611,62 @@ function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
             <h3 style={{ color: "#ffffff" }} className="font-display truncate text-base font-bold">
               <TypewriterText text={localizeGameTitle(game.title, lang)} triggerKey={`${lang}-${game.id}`} duration={0.28} />
             </h3>
-            <span className="shrink-0 font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
-              {lang === "hi" ? "टैप ⚙" : "ARM ⚙"}
-            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {game.steamAppId && (
+                <a
+                  href={snapshot?.store_product?.product_url || `https://store.steampowered.com/app/${game.steamAppId}/`}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ color: "#cbd5e1" }}
+                  title="Open on Steam Store"
+                  className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
+                >
+                  Steam ↗
+                </a>
+              )}
+              <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
+                {lang === "hi" ? "टैप ⚙" : "ARM ⚙"}
+              </span>
+            </div>
           </div>
-          <p style={{ color: "#cbd5e1" }} className="mt-0.5 truncate text-[11px]">{game.edition}</p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p style={{ color: "#cbd5e1" }} className="truncate text-[11px]">{game.edition}</p>
+              <p style={{ color: "#94a3b8" }} className="mt-0.5 truncate font-mono-num text-[10px]">
+                {snapshot
+                  ? `Checked ${formatRelativeTime(snapshot.store_product?.last_checked_at || snapshot.recorded_at) || "recently"}`
+                  : game.steamPackageId
+                    ? "Pending first check"
+                    : "Upcoming · watching App ID"}
+              </p>
+            </div>
+            {snapshot && snapshot.price !== null && snapshot.price !== undefined && (
+              <div className="flex shrink-0 items-baseline gap-1.5 text-right font-mono-num">
+                {Number(snapshot.original_price) > Number(snapshot.price) && (
+                  <span style={{ color: "#94a3b8" }} className="text-[10px] line-through">
+                    {price(snapshot.original_price, snapshot.currency || "INR")}
+                  </span>
+                )}
+                <span style={{ color: "#ffffff" }} className="text-sm font-bold">
+                  {price(snapshot.price, snapshot.currency || "INR")}
+                </span>
+                {Number(snapshot.discount_percent) > 0 && (
+                  <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                    -{Number(snapshot.discount_percent)}%
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {snapshot && Number(snapshot.original_price) > Number(snapshot.price) && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-400/15 px-2 py-0.5 font-mono-num text-[10px] font-bold text-emerald-300">
+                Save {price(Number(snapshot.original_price) - Number(snapshot.price), snapshot.currency || "INR")}
+              </span>
+            )}
             {activeRules.length ? (
               activeRules.map((rule) => (
                 <span
@@ -601,7 +680,9 @@ function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
               ))
             ) : (
               <span style={{ color: "#94a3b8" }} className="font-mono-num text-[11px]">
-                {lang === "hi" ? "स्टैंडबाय — ट्रिगर सेट करने के लिए टैप करें" : "Standby — tap overlay to arm triggers"}
+                {game.rules.length
+                  ? (lang === "hi" ? "रोका गया — चालू करने के लिए ▶ दबाएं" : "Paused — press ▶ to resume")
+                  : (lang === "hi" ? "स्टैंडबाय — ट्रिगर सेट करने के लिए टैप करें" : "Standby — tap overlay to arm triggers")}
               </span>
             )}
           </div>
@@ -614,6 +695,8 @@ function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
 export default function MyGames() {
   const { t, lang } = useLanguage();
   const [games, setGames] = useState([]);
+  const [priceSnapshots, setPriceSnapshots] = useState([]);
+  const [togglingPauseId, setTogglingPauseId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showAddGame, setShowAddGame] = useState(false);
@@ -720,8 +803,12 @@ export default function MyGames() {
     if (refreshInFlightRef.current) return null;
     refreshInFlightRef.current = true;
     try {
-      const freshGames = await getMyTrackedGames();
+      const [freshGames, historyRows] = await Promise.all([
+        getMyTrackedGames(),
+        getMyPriceHistory(150).catch(() => []),
+      ]);
       setGames(freshGames);
+      setPriceSnapshots(historyRows);
       setError("");
       return freshGames;
     } finally {
@@ -749,9 +836,15 @@ export default function MyGames() {
 
   useEffect(() => {
     let active = true;
-    getMyTrackedGames()
-      .then((rows) => {
-        if (active) setGames(rows);
+    Promise.all([
+      getMyTrackedGames(),
+      getMyPriceHistory(150).catch(() => []),
+    ])
+      .then(([rows, historyRows]) => {
+        if (active) {
+          setGames(rows);
+          setPriceSnapshots(historyRows);
+        }
       })
       .catch((loadError) => {
         if (active)
@@ -861,6 +954,43 @@ export default function MyGames() {
       );
     }
   }
+
+  const handleTogglePause = useCallback(async (game, pause) => {
+    setTogglingPauseId(game.id);
+    setActionError("");
+    try {
+      await setTrackedGamePaused(game.id, pause);
+      setGames((current) =>
+        current.map((item) =>
+          item.id === game.id
+            ? { ...item, rules: item.rules.map((r) => ({ ...r, enabled: !pause })) }
+            : item,
+        ),
+      );
+      setNotice(pause ? `Paused alerts for ${game.title}.` : `Resumed alerts for ${game.title}.`);
+    } catch (err) {
+      setActionError(err?.message || "Unable to update alert state.");
+    } finally {
+      setTogglingPauseId(null);
+    }
+  }, []);
+
+  const latestSnapshotForGame = useCallback(
+    (game) => {
+      const region = String(game.gmgRegionCode || "IN").toUpperCase();
+      const pkg = game.steamPackageId ? String(game.steamPackageId) : "";
+      let fallback = null;
+      for (const row of priceSnapshots) {
+        const sp = row.store_product;
+        if (!sp?.game?.id || sp.game.id !== game.gameId) continue;
+        if (String(sp.region_code || "IN").toUpperCase() !== region) continue;
+        if (pkg && String(sp.steam_package_id || "") === pkg) return row;
+        if (!fallback) fallback = row;
+      }
+      return fallback;
+    },
+    [priceSnapshots],
+  );
 
   return (
     <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
@@ -1052,6 +1182,7 @@ export default function MyGames() {
               <GameCard
                 key={game.id}
                 game={game}
+                snapshot={latestSnapshotForGame(game)}
                 lang={lang}
                 onEdit={(selected) => {
                   setActionError("");
@@ -1060,7 +1191,9 @@ export default function MyGames() {
                 onRemove={(selected, element) =>
                   setConfirmGame({ game: selected, element })
                 }
+                onTogglePause={handleTogglePause}
                 removing={removingId === game.id}
+                togglingPause={togglingPauseId === game.id}
               />
             ))}
           </div>

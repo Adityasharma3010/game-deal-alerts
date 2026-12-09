@@ -117,6 +117,14 @@ export async function removeTrackedGame(trackedGameId) {
   if (error) throw error;
 }
 
+export async function setTrackedGamePaused(trackedGameId, paused) {
+  const { error } = await supabase
+    .from("alert_rules")
+    .update({ is_enabled: !paused })
+    .eq("tracked_game_id", trackedGameId);
+  if (error) throw error;
+}
+
 export async function getMyTrackedGames() {
   const {
     data: { user },

@@ -9,6 +9,14 @@ import { useLanguage } from "../context/LanguageContext";
 import { localizeCurrency, localizeGameTitle } from "../i18n/translations";
 
 const HISTORY_PAGE_SIZE = 8;
+const TIME_RANGES = [
+  { id: "7d", label: "7D", days: 7 },
+  { id: "30d", label: "30D", days: 30 },
+  { id: "90d", label: "90D", days: 90 },
+  { id: "180d", label: "6M", days: 180 },
+  { id: "365d", label: "1Y", days: 365 },
+  { id: "all", label: "ALL", days: null },
+];
 
 function PriceTrendChart({ points, currency, title, lang = "en" }) {
   const wrapRef = useRef(null);
@@ -362,6 +370,8 @@ export default function PriceHistory() {
   const [error, setError] = useState("");
   const [selectedRegionCurrency, setSelectedRegionCurrency] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
+  const [timeRange, setTimeRange] = useState("all");
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [page, setPage] = useState(1);
   const listRef = useRef(null);
 
@@ -415,16 +425,20 @@ export default function PriceHistory() {
     return productOptions[0]?.value || "";
   }, [selectedProductId, productOptions]);
 
-  const filteredRows = useMemo(() => {
+  const allProductRows = useMemo(() => {
     if (!activeProductId) return rowsInCurrency;
     return rowsInCurrency.filter((row) => row.store_product?.id === activeProductId);
   }, [rowsInCurrency, activeProductId]);
 
+  const filteredRows = useMemo(() => {
+    const rangeDef = TIME_RANGES.find((r) => r.id === timeRange);
+    if (!rangeDef?.days) return allProductRows;
+    const cutoff = nowMs - rangeDef.days * 86400000;
+    return allProductRows.filter((row) => new Date(row.recorded_at).getTime() >= cutoff);
+  }, [allProductRows, timeRange, nowMs]);
+
   const chartProductId = activeProductId;
-  const chartPoints = useMemo(
-    () => (chartProductId ? rowsInCurrency.filter((r) => r.store_product?.id === chartProductId) : []),
-    [rowsInCurrency, chartProductId],
-  );
+  const chartPoints = useMemo(() => filteredRows, [filteredRows]);
   const chartTitle = productOptions.find((p) => p.value === chartProductId)?.label || "Price trend";
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / HISTORY_PAGE_SIZE));
@@ -447,18 +461,87 @@ export default function PriceHistory() {
     return () => ctx.revert();
   }, [safePage, activeProductId, selectedRegionCurrency]);
 
-  const activeCurrency = selectedRegionCurrency.split(":")[1] || filteredRows[0]?.currency || "INR";
+  const activeCurrency = selectedRegionCurrency.split(":")[1] || allProductRows[0]?.currency || "INR";
 
   const stats = useMemo(() => {
-    if (!filteredRows.length) return null;
-    const prices = filteredRows.map((r) => Number(r.price)).filter(Number.isFinite);
+    if (!allProductRows.length) return null;
+    const chronological = [...allProductRows].sort(
+      (a, b) => new Date(a.recorded_at) - new Date(b.recorded_at),
+    );
+    const prices = chronological.map((r) => Number(r.price)).filter(Number.isFinite);
     if (!prices.length) return null;
+
+    const latestRow = chronological[chronological.length - 1];
+    const latest = Number(latestRow.price);
+    const latestDiscount = Number(latestRow.discount_percent) || 0;
+    const lowest = Math.min(...prices);
+    const highest = Math.max(
+      ...chronological.flatMap((r) =>
+        [Number(r.price), Number(r.original_price)].filter((v) => Number.isFinite(v) && v > 0),
+      ),
+    );
+
+    let saleCount = 0;
+    let saleCycles = 0;
+    let maxDiscount = 0;
+    let prevOnSale = false;
+    for (const row of chronological) {
+      const disc = Number(row.discount_percent) || 0;
+      const onSale = disc > 0;
+      if (onSale) {
+        saleCount += 1;
+        if (!prevOnSale) saleCycles += 1;
+        if (disc > maxDiscount) maxDiscount = disc;
+      }
+      prevOnSale = onSale;
+    }
+
+    const saleRate = Math.round((saleCount / chronological.length) * 100);
+    let verdict;
+    if (latest <= lowest && latestDiscount > 0) {
+      verdict = {
+        tone: "emerald",
+        badge: lang === "hi" ? "सर्वकालिक न्यूनतम // खरीदें" : "ALL-TIME LOW // BUY NOW",
+        detail: `Matches the lowest recorded price (${formatMoney(lowest, activeCurrency)}) at -${latestDiscount}%.`,
+      };
+    } else if (latestDiscount > 0 && latest <= lowest * 1.1) {
+      verdict = {
+        tone: "cyan",
+        badge: lang === "hi" ? "न्यूनतम के करीब // अच्छा सौदा" : "NEAR LOWEST // GOOD DEAL",
+        detail: `Within ${formatMoney(latest - lowest, activeCurrency)} of the lowest recorded price (${formatMoney(lowest, activeCurrency)}).`,
+      };
+    } else if (latestDiscount > 0 && maxDiscount > latestDiscount) {
+      verdict = {
+        tone: "amber",
+        badge: lang === "hi" ? "सेल में // पहले और सस्ता था" : "ON SALE // CHEAPER BEFORE",
+        detail: `Currently -${latestDiscount}%, but previously reached -${maxDiscount}% (${formatMoney(lowest, activeCurrency)}).`,
+      };
+    } else if (saleCycles > 0) {
+      verdict = {
+        tone: "slate",
+        badge: lang === "hi" ? "सामान्य मूल्य // सेल की प्रतीक्षा करें" : "FULL PRICE // WAIT FOR SALE",
+        detail: `Discounted in ${saleCycles} cycle(s) across ${chronological.length} checks, down to ${formatMoney(lowest, activeCurrency)}.`,
+      };
+    } else {
+      verdict = {
+        tone: "slate",
+        badge: lang === "hi" ? "बेसलाइन ट्रैकिंग" : "BASELINE TRACKING",
+        detail: `${chronological.length} snapshot(s) collected — no discounts recorded in this region yet.`,
+      };
+    }
+
     return {
-      latest: Number(filteredRows[0].price),
-      lowest: Math.min(...prices),
-      highest: Math.max(...prices),
+      latest,
+      latestDiscount,
+      lowest,
+      highest,
+      saleCycles,
+      saleRate,
+      maxDiscount,
+      totalChecks: chronological.length,
+      verdict,
     };
-  }, [filteredRows]);
+  }, [allProductRows, activeCurrency, lang]);
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-6 p-5 sm:p-8">
@@ -483,7 +566,7 @@ export default function PriceHistory() {
                 options={regionCurrencyOptions}
               />
             </div>
-            <div className="w-full sm:w-[320px] lg:w-[360px]">
+            <div className="w-full sm:w-[300px] lg:w-[340px]">
               <Select
                 value={activeProductId}
                 onChange={(val) => { setSelectedProductId(val); setPage(1); }}
@@ -492,6 +575,22 @@ export default function PriceHistory() {
                 ariaLabel={t.phGameLabel}
                 options={productOptions}
               />
+            </div>
+            <div className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-1">
+              {TIME_RANGES.map((range) => (
+                <button
+                  key={range.id}
+                  type="button"
+                  onClick={() => { setTimeRange(range.id); setNowMs(Date.now()); setPage(1); }}
+                  className={`rounded-lg px-2.5 py-1.5 font-mono-num text-[11px] font-bold transition ${
+                    timeRange === range.id
+                      ? "bg-[var(--gp-accent)] text-[#06110e]"
+                      : "text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                  }`}
+                >
+                  {range.label}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -504,25 +603,70 @@ export default function PriceHistory() {
       )}
 
       {!loading && !error && stats && (
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <TiltCard maxTilt={4} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5">
-            <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-[var(--gp-muted)]">{t.phLatest}</p>
-            <div className="mt-2 text-2xl font-bold text-[var(--gp-text)]">
-              <AnimatedPrice value={stats.latest} currency={activeCurrency} />
+        <section className="space-y-4">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[var(--gp-border-strong)] bg-[var(--gp-surface)] px-5 py-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 font-mono-num text-[10px] font-bold uppercase tracking-wider ${
+                  stats.verdict.tone === "emerald"
+                    ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-300"
+                    : stats.verdict.tone === "cyan"
+                      ? "border-cyan-400/50 bg-cyan-400/15 text-cyan-300"
+                      : stats.verdict.tone === "amber"
+                        ? "border-amber-400/50 bg-amber-400/15 text-amber-300"
+                        : "border-[var(--gp-border-strong)] bg-[var(--gp-bg-elevated)] text-[var(--gp-muted)]"
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                {stats.verdict.badge}
+              </span>
+              <p className="text-sm text-[var(--gp-text)]">{stats.verdict.detail}</p>
             </div>
-          </TiltCard>
-          <TiltCard maxTilt={4} className="rounded-2xl border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] p-5">
-            <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-[var(--gp-accent)]">{t.phLowest}</p>
-            <div className="mt-2 text-2xl font-bold text-[var(--gp-accent)]">
-              <AnimatedPrice value={stats.lowest} currency={activeCurrency} />
+            <div className="flex shrink-0 flex-wrap gap-3 font-mono-num text-xs text-[var(--gp-muted)]">
+              <span>
+                Best discount:{" "}
+                <strong className="text-[var(--gp-accent)]">
+                  {stats.maxDiscount > 0 ? `-${stats.maxDiscount}%` : "0%"}
+                </strong>
+              </span>
+              <span>
+                On sale:{" "}
+                <strong className="text-[var(--gp-text)]">{stats.saleRate}%</strong> of checks
+              </span>
             </div>
-          </TiltCard>
-          <TiltCard maxTilt={4} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5">
-            <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-[var(--gp-muted)]">{t.phHighest}</p>
-            <div className="mt-2 text-2xl font-bold text-[var(--gp-text)]">
-              <AnimatedPrice value={stats.highest} currency={activeCurrency} />
-            </div>
-          </TiltCard>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <TiltCard maxTilt={4} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5">
+              <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-[var(--gp-muted)]">{t.phLatest}</p>
+              <div className="mt-2 text-2xl font-bold text-[var(--gp-text)]">
+                <AnimatedPrice value={stats.latest} currency={activeCurrency} />
+              </div>
+            </TiltCard>
+            <TiltCard maxTilt={4} className="rounded-2xl border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] p-5">
+              <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-[var(--gp-accent)]">{t.phLowest}</p>
+              <div className="mt-2 text-2xl font-bold text-[var(--gp-accent)]">
+                <AnimatedPrice value={stats.lowest} currency={activeCurrency} />
+              </div>
+            </TiltCard>
+            <TiltCard maxTilt={4} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5">
+              <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-[var(--gp-muted)]">{t.phHighest}</p>
+              <div className="mt-2 text-2xl font-bold text-[var(--gp-text)]">
+                <AnimatedPrice value={stats.highest} currency={activeCurrency} />
+              </div>
+            </TiltCard>
+            <TiltCard maxTilt={4} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5">
+              <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-[var(--gp-muted)]">
+                {lang === "hi" ? "सेल आवृत्ति" : "SALE FREQUENCY"}
+              </p>
+              <div className="mt-2 font-mono-num text-2xl font-bold text-[var(--gp-text)]">
+                {stats.saleCycles} {stats.saleCycles === 1 ? "cycle" : "cycles"}
+              </div>
+              <p className="mt-0.5 font-mono-num text-[11px] text-[var(--gp-muted)]">
+                across {stats.totalChecks} checks
+              </p>
+            </TiltCard>
+          </div>
         </section>
       )}
 
