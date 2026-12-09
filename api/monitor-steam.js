@@ -116,6 +116,31 @@ async function mapWithConcurrency(items, limit, callback) {
   return results;
 }
 
+async function resolveFirstPackageForApp(appId, regionCode, { fetchImpl = fetch } = {}) {
+  const url = new URL("https://store.steampowered.com/api/appdetails");
+  url.searchParams.set("appids", String(appId));
+  url.searchParams.set("cc", String(regionCode || "IN").toLowerCase());
+  url.searchParams.set("l", "english");
+  const response = await fetchWithRetry(
+    url,
+    { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) },
+    { fetchImpl },
+  );
+  if (!response.ok) return null;
+  const payload = await response.json();
+  const data = payload?.[String(appId)]?.data;
+  if (!data) return null;
+  for (const group of data.package_groups || []) {
+    for (const sub of group.subs || []) {
+      const pkgId = Number(sub.packageid);
+      if (Number.isSafeInteger(pkgId) && pkgId > 0) {
+        return pkgId;
+      }
+    }
+  }
+  return null;
+}
+
 export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
   const { data: trackedGames, error: queryError } = await supabase
     .from("tracked_games")
@@ -123,8 +148,7 @@ export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
       id, user_id, game_id, edition, steam_package_id, gmg_region_code,
       game:game_catalog ( id, title, steam_app_id ),
       alert_rules ( id, store, alert_type, is_enabled )
-    `)
-    .not("steam_package_id", "is", null);
+    `);
 
   if (queryError) throw queryError;
 
@@ -133,6 +157,26 @@ export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
       (rule) => rule.is_enabled && ["steam", "both"].includes(rule.store),
     ),
   );
+
+  // Discover newly published Steam packages for upcoming/unlisted tracked games.
+  for (const game of eligibleGames) {
+    if (game.steam_package_id || !game.game?.steam_app_id) continue;
+    const regionCode = String(game.gmg_region_code || "IN").toUpperCase();
+    try {
+      const discoveredPackageId = await resolveFirstPackageForApp(
+        game.game.steam_app_id,
+        regionCode,
+        { fetchImpl },
+      );
+      if (discoveredPackageId) {
+        await supabase
+          .from("tracked_games")
+          .update({ steam_package_id: discoveredPackageId })
+          .eq("id", game.id);
+        game.steam_package_id = discoveredPackageId;
+      }
+    } catch { /* retry on next scheduled check */ }
+  }
   const packageMap = new Map();
   for (const game of eligibleGames) {
     const packageId = Number(game.steam_package_id);

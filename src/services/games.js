@@ -39,8 +39,9 @@ export async function saveTrackedGame({
   if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
 
   const normalizedAlerts = alerts?.length ? alerts : [{ type: alertType, targetPrice, minimumDiscount }];
-  if (!(Number(steamPackageId) > 0)) {
-    throw new Error("Steam has not provided a verified package for this edition. Select another edition.");
+  const hasPackage = steamPackageId !== null && steamPackageId !== undefined && steamPackageId !== "";
+  if (hasPackage && !(Number(steamPackageId) > 0)) {
+    throw new Error("Steam has not provided a valid package ID for this edition.");
   }
   if (!/^[A-Z]{2}$/.test(String(regionCode || "").toUpperCase())) {
     throw new Error("Choose a valid two-letter region code.");
@@ -51,7 +52,7 @@ export async function saveTrackedGame({
     p_title: title,
     p_cover_image_url: coverImageUrl,
     p_edition: edition,
-    p_steam_package_id: Number(steamPackageId),
+    p_steam_package_id: hasPackage ? Number(steamPackageId) : null,
     p_store_selection: "steam",
     p_gmg_product_url: null,
     p_region_code: String(regionCode || "IN").toUpperCase(),

@@ -212,7 +212,11 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         setEditions(details.editions);
 
         // Select the first real option returned by Steam.
-        setEdition(details.editions[0]?.id || "");
+        const firstEdition = details.editions[0];
+        setEdition(firstEdition?.id || "");
+        if (firstEdition && !firstEdition.packageId) {
+          setAlert((prev) => ({ ...prev, firstListingEnabled: true }));
+        }
       });
     } catch (err) {
       transitionLayout(() => {
@@ -235,8 +239,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     }
 
     const selectedEdition = editions.find((option) => option.id === edition);
-    if (!selectedEdition?.packageId) {
-      transitionLayout(() => setError("Steam has not provided a verifiable purchase package for this option. Choose another edition."));
+    if (!selectedEdition) {
+      transitionLayout(() => setError("Choose a Steam edition or listing option first."));
       return;
     }
     if (!getRegion(regionCode)) {
@@ -276,7 +280,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         title: selectedGame.title,
         coverImageUrl: selectedGame.coverImageUrl,
         edition: selectedEdition.label,
-        steamPackageId: selectedEdition.packageId,
+        steamPackageId: selectedEdition.packageId ?? null,
         alerts: selectedAlerts,
         regionCode,
       });
@@ -478,9 +482,9 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 />
 
                 <p className="mt-2 text-xs leading-5 text-slate-500">
-                  Options come from the selected Steam game's purchase data. If
-                  Steam does not expose edition options, only the verified
-                  base-game listing is offered.
+                  {editions.some((option) => option.id === edition && !option.packageId)
+                    ? `Upcoming or unlisted on Steam (no purchase package yet) — GamePulse will watch App ID ${selectedGame?.steamAppId} and automatically link its first listing when pricing goes live.`
+                    : "Options come from the selected Steam game's purchase data. If Steam does not expose edition options, only the verified base-game listing is offered."}
                 </p>
               </div>
 
