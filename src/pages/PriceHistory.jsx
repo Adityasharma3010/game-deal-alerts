@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
-import { formatMoney, formatStoreName, getMyPriceHistory } from "../services/stores";
+import { formatMoney, formatShortDate, formatShortDateTime, formatStoreName, getMyPriceHistory } from "../services/stores";
 import { AnimatedPrice, TiltCard, TypewriterText } from "../components/MotionPrimitives";
 import Select from "../components/Select";
 import HudSkeleton from "../components/HudSkeleton";
@@ -217,7 +217,7 @@ function PriceTrendChart({ points, currency, title, lang = "en" }) {
                 )}
               </div>
               <p className="mt-1 font-mono-num text-[10px] text-[var(--gp-muted)]">
-                {new Date(activeNode.point.recorded_at).toLocaleString()}
+                {formatShortDateTime(activeNode.point.recorded_at)}
               </p>
               <p className="mt-0.5 font-mono-num text-[10px] font-semibold uppercase tracking-wider text-[var(--gp-text-soft)]">
                 {formatStoreName(activeNode.point.store_product?.store)} · {activeNode.point.store_product?.region_code || "IN"}
@@ -350,10 +350,10 @@ function PriceTrendChart({ points, currency, title, lang = "en" }) {
           {ordered.length > 0 && (
             <>
               <text x={chartData.padX} y={chartData.height - 10} fill="var(--gp-muted)" fontSize="11" className="font-mono-num">
-                {new Date(ordered[0].recorded_at).toLocaleDateString()}
+                {formatShortDate(ordered[0].recorded_at)}
               </text>
               <text x={chartData.width - chartData.padX} y={chartData.height - 10} textAnchor="end" fill="var(--gp-muted)" fontSize="11" className="font-mono-num">
-                {new Date(ordered[ordered.length - 1].recorded_at).toLocaleDateString()}
+                {formatShortDate(ordered[ordered.length - 1].recorded_at)}
               </text>
             </>
           )}
@@ -693,7 +693,7 @@ export default function PriceHistory() {
                     </p>
                     <p className="truncate text-xs text-[var(--gp-muted)]">{sp?.edition || t.editionSteam}</p>
                     <p className="mt-1 font-mono-num text-[10px] text-[var(--gp-muted)]">
-                      {sp?.region_code || "IN"} · {new Date(row.recorded_at).toLocaleString()}
+                      {sp?.region_code || "IN"} · {formatShortDateTime(row.recorded_at)}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">

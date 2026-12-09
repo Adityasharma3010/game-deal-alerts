@@ -14,6 +14,8 @@ const initialAlert = {
   targetPrice: "1599.60",
   minimumDiscountEnabled: true,
   minimumDiscount: "10",
+  smallerDealEnabled: false,
+  smallerDealDiscount: "15",
   firstListingEnabled: false,
 };
 
@@ -251,6 +253,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     const selectedAlerts = [
       ...(alert.targetPriceEnabled ? [{ type: "target_price", targetPrice: alert.targetPrice }] : []),
       ...(alert.minimumDiscountEnabled ? [{ type: "minimum_discount", minimumDiscount: alert.minimumDiscount }] : []),
+      ...(alert.smallerDealEnabled ? [{ type: "smaller_deal", minimumDiscount: alert.smallerDealDiscount }] : []),
       ...(alert.firstListingEnabled ? [{ type: "first_listing" }] : []),
     ];
     if (!selectedAlerts.length) {
@@ -263,6 +266,10 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     }
     if (alert.minimumDiscountEnabled && !(Number(alert.minimumDiscount) >= 1 && Number(alert.minimumDiscount) <= 100)) {
       transitionLayout(() => setError("Minimum discount must be between 1 and 100."));
+      return;
+    }
+    if (alert.smallerDealEnabled && !(Number(alert.smallerDealDiscount) >= 1 && Number(alert.smallerDealDiscount) <= 100)) {
+      transitionLayout(() => setError("Smaller deal discount must be between 1 and 100."));
       return;
     }
 
@@ -537,6 +544,27 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                     </span>
                     <span className="mt-1 block text-xs text-[var(--gp-muted)]">Notify when the discount reaches your chosen percentage.</span>
                     {alert.minimumDiscountEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Minimum discount (%)</span><input className={fieldClass} type="number" min="1" max="100" step="1" required value={alert.minimumDiscount} onChange={(event) => setAlert((current) => ({ ...current, minimumDiscount: event.target.value }))} /></span>}
+                  </span>
+                </label>
+
+                <label
+                  data-alert-option
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${
+                    alert.smallerDealEnabled
+                      ? "border-[var(--gp-accent)] bg-[var(--gp-accent-soft)]"
+                      : "border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] hover:border-[var(--gp-border-strong)]"
+                  }`}
+                >
+                  <input type="checkbox" className="sr-only" checked={alert.smallerDealEnabled} onChange={(event) => setAlert((current) => ({ ...current, smallerDealEnabled: event.target.checked }))} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[var(--gp-text)]">Smaller deal early ping</span>
+                      <span className={`rounded-full px-2 py-0.5 font-mono-num text-[10px] font-bold ${alert.smallerDealEnabled ? "bg-[var(--gp-accent)] text-[var(--gp-accent-ink)]" : "bg-[var(--gp-surface-2)] text-[var(--gp-muted)]"}`}>
+                        {alert.smallerDealEnabled ? "ARMED" : "OFF"}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs text-[var(--gp-muted)]">Get an early ping on smaller discounts without changing your main target.</span>
+                    {alert.smallerDealEnabled && <span data-alert-field className="mt-3 block"><span className="mb-1 block font-mono-num text-[11px] text-[var(--gp-accent)]">Early deal discount (%)</span><input className={fieldClass} type="number" min="1" max="100" step="1" required value={alert.smallerDealDiscount} onChange={(event) => setAlert((current) => ({ ...current, smallerDealDiscount: event.target.value }))} /></span>}
                   </span>
                 </label>
 

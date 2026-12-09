@@ -17,7 +17,7 @@ import {
   formatAlertThreshold,
   getMyTrackedGames,
 } from "../services/games";
-import { getMyPriceHistory } from "../services/stores";
+import { formatShortDate, getMyPriceHistory } from "../services/stores";
 
 const OVERVIEW_PAGE_SIZE = 6;
 
@@ -163,7 +163,7 @@ export default function Overview() {
             <div>
               <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">{t.statLastCheck}</p>
               <p className="font-mono-num mt-1 text-sm font-bold text-[var(--gp-text)]">
-                {loading ? "…" : (history[0]?.recorded_at ? new Date(history[0].recorded_at).toLocaleDateString() : "—")}
+                {loading ? "…" : (history[0]?.recorded_at ? formatShortDate(history[0].recorded_at) : "—")}
               </p>
             </div>
           </div>

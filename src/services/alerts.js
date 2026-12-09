@@ -16,6 +16,8 @@ export async function getMyAlertEvents(limit = 100) {
       currency,
       message,
       created_at,
+      email_sent_at,
+      email_error,
       tracked_game:tracked_games (
         id,
         edition,
@@ -34,6 +36,7 @@ export async function getMyAlertEvents(limit = 100) {
 export function describeAlertType(type) {
   if (type === "target_price") return "Target price reached";
   if (type === "minimum_discount") return "Discount threshold reached";
+  if (type === "smaller_deal") return "Smaller deal early ping";
   if (type === "first_listing") return "First verified listing";
   return "Price alert";
 }

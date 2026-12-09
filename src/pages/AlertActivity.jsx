@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { describeAlertType, getMyAlertEvents } from "../services/alerts";
-import { formatStoreName } from "../services/stores";
+import { formatShortDateTime, formatStoreName } from "../services/stores";
 import GamePagination from "../components/GamePagination";
 import HudSkeleton from "../components/HudSkeleton";
 import { AnimatedPrice, TiltCard, TypewriterText } from "../components/MotionPrimitives";
@@ -14,10 +14,35 @@ function getEventBadge(eventType, lang) {
   if (eventType === "minimum_discount") {
     return { tag: lang === "hi" ? "छूट स्ट्राइक" : "% DROP HIT", accent: "var(--gp-accent-2)" };
   }
+  if (eventType === "smaller_deal") {
+    return { tag: lang === "hi" ? "अर्ली डील" : "EARLY DEAL", accent: "#fbbf24" };
+  }
   if (eventType === "target_price") {
     return { tag: lang === "hi" ? "लक्ष्य प्राप्त" : "TARGET HIT", accent: "var(--gp-accent)" };
   }
   return { tag: lang === "hi" ? "नई लिस्टिंग" : "FIRST LISTING", accent: "var(--gp-accent-3)" };
+}
+
+function getEmailDeliveryBadge(event, lang) {
+  if (event.email_sent_at) {
+    return {
+      label: lang === "hi" ? "ईमेल भेजा गया" : `Emailed · ${new Date(event.email_sent_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      cls: "border-emerald-400/35 bg-emerald-400/15 text-emerald-300",
+      title: `Email delivered at ${formatShortDateTime(event.email_sent_at)}`,
+    };
+  }
+  if (event.email_error) {
+    return {
+      label: lang === "hi" ? "ईमेल विफल" : "Email failed",
+      cls: "border-red-400/35 bg-red-400/15 text-red-300",
+      title: event.email_error,
+    };
+  }
+  return {
+    label: lang === "hi" ? "कतार में" : "Email queued",
+    cls: "border-white/15 bg-white/5 text-slate-300",
+    title: "Waiting for email dispatch",
+  };
 }
 
 export default function AlertActivity() {
@@ -98,6 +123,7 @@ export default function AlertActivity() {
               );
               const edition = event.tracked_game?.edition || event.store_product?.edition;
               const badge = getEventBadge(event.event_type, lang);
+              const delivery = getEmailDeliveryBadge(event, lang);
               return (
                 <TiltCard
                   key={`alert-slot-${slotIdx}`}
@@ -113,15 +139,33 @@ export default function AlertActivity() {
 
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        style={{ color: badge.accent, borderColor: badge.accent }}
-                        className="rounded-md border bg-[var(--gp-bg-elevated)] px-2.5 py-0.5 font-mono-num text-[10px] font-bold uppercase tracking-wider"
-                      >
-                        {badge.tag} · {formatStoreName(event.store_product?.store)}
-                      </span>
-                      <span className="font-mono-num text-[10px] text-[var(--gp-muted)]">
-                        {new Date(event.created_at).toLocaleString()}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          style={{ color: badge.accent, borderColor: badge.accent }}
+                          className="rounded-md border bg-[var(--gp-bg-elevated)] px-2.5 py-0.5 font-mono-num text-[10px] font-bold uppercase tracking-wider"
+                        >
+                          {badge.tag} · {formatStoreName(event.store_product?.store)}
+                        </span>
+                        <span
+                          title={delivery.title}
+                          className={`rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold ${delivery.cls}`}
+                        >
+                          {delivery.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 font-mono-num text-[10px] text-[var(--gp-muted)]">
+                        {event.store_product?.product_url && (
+                          <a
+                            href={event.store_product.product_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-[var(--gp-accent)] underline underline-offset-2 hover:brightness-110"
+                          >
+                            Steam ↗
+                          </a>
+                        )}
+                        <span>{formatShortDateTime(event.created_at)}</span>
+                      </div>
                     </div>
 
                     <div>

@@ -16,6 +16,8 @@ function buildStoreConfig(rules, store) {
     targetPrice: String(find("target_price")?.targetPrice ?? ""),
     discountEnabled: Boolean(find("minimum_discount")?.enabled),
     discount: String(find("minimum_discount")?.minimumDiscount ?? "10"),
+    smallerEnabled: Boolean(find("smaller_deal")?.enabled),
+    smallerDiscount: String(find("smaller_deal")?.minimumDiscount ?? "15"),
     firstEnabled: Boolean(find("first_listing")?.enabled),
   };
 }
@@ -74,6 +76,7 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
       const rules = [
         ...(item.targetEnabled ? [{ type: "target_price", targetPrice: item.targetPrice }] : []),
         ...(item.discountEnabled ? [{ type: "minimum_discount", minimumDiscount: item.discount }] : []),
+        ...(item.smallerEnabled ? [{ type: "smaller_deal", minimumDiscount: item.smallerDiscount }] : []),
         ...(item.firstEnabled ? [{ type: "first_listing" }] : []),
       ];
       if (!rules.length) {
@@ -89,6 +92,11 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
       if (item.discountEnabled && !(Number(item.discount) >= 1 && Number(item.discount) <= 100)) {
         setActiveStore(store);
         setError(`The ${STORE_LABELS[store]} discount must be between 1 and 100.`);
+        return;
+      }
+      if (item.smallerEnabled && !(Number(item.smallerDiscount) >= 1 && Number(item.smallerDiscount) <= 100)) {
+        setActiveStore(store);
+        setError(`The ${STORE_LABELS[store]} smaller deal discount must be between 1 and 100.`);
         return;
       }
       rulesByStore[store] = rules;
@@ -133,6 +141,10 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
           <span className="flex-1"><span className="block text-sm font-semibold text-slate-100">Minimum discount</span>{config.discountEnabled && <span className="mt-3 block"><input aria-label={`${STORE_LABELS[activeStore]} minimum discount percentage`} className={field} type="number" min="1" max="100" step="1" value={config.discount} onChange={(e) => updateConfig("discount", e.target.value)} /></span>}</span>
         </label>
         <label ref={(node) => { conditionRefs.current[2] = node; }} className={label}>
+          <input type="checkbox" className="mt-1 accent-emerald-400" checked={config.smallerEnabled} onChange={(e) => updateConfig("smallerEnabled", e.target.checked)} />
+          <span className="flex-1"><span className="block text-sm font-semibold text-slate-100">Smaller deal early ping</span><span className="mt-1 block text-xs text-slate-400">Early alert on smaller discounts separate from your main threshold.</span>{config.smallerEnabled && <span className="mt-3 block"><input aria-label={`${STORE_LABELS[activeStore]} smaller deal percentage`} className={field} type="number" min="1" max="100" step="1" value={config.smallerDiscount} onChange={(e) => updateConfig("smallerDiscount", e.target.value)} /></span>}</span>
+        </label>
+        <label ref={(node) => { conditionRefs.current[3] = node; }} className={label}>
           <input type="checkbox" className="mt-1 accent-emerald-400" checked={config.firstEnabled} onChange={(e) => updateConfig("firstEnabled", e.target.checked)} />
           <span><span className="block text-sm font-semibold text-slate-100">First verified listing</span><span className="mt-1 block text-xs text-slate-400">Alert when {STORE_LABELS[activeStore]} first verifies this listing.</span></span>
         </label>

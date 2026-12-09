@@ -403,6 +403,8 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
       return `TARGET ${price(rule.targetPrice, rule.currency || "INR")}`;
     if (rule.type === "minimum_discount")
       return `${Number(rule.minimumDiscount)}%+ OFF`;
+    if (rule.type === "smaller_deal")
+      return `EARLY ${Number(rule.minimumDiscount)}%+`;
     if (rule.type === "first_listing") return "NEW LISTING";
     return "CUSTOM ALERT";
   };

@@ -98,7 +98,10 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore) {
         store,
         alert_type: rule.type,
         target_price: rule.type === "target_price" ? Number(rule.targetPrice) : null,
-        minimum_discount: rule.type === "minimum_discount" ? Number(rule.minimumDiscount) : null,
+        minimum_discount:
+          rule.type === "minimum_discount" || rule.type === "smaller_deal"
+            ? Number(rule.minimumDiscount)
+            : null,
         currency: ruleCurrency,
         is_enabled: true,
         notify_on_first_listing: rule.type === "first_listing",
@@ -235,6 +238,10 @@ export function formatAlertThreshold(rules = []) {
 
         if (rule.type === "minimum_discount") {
           return `≥ ${Number(rule.minimumDiscount)}% off`;
+        }
+
+        if (rule.type === "smaller_deal") {
+          return `Early ≥ ${Number(rule.minimumDiscount)}% off`;
         }
 
         if (rule.type === "first_listing") return "First listing";
