@@ -17,7 +17,8 @@ import {
   formatAlertThreshold,
   getMyTrackedGames,
 } from "../services/games";
-import { formatShortDate, getMyPriceHistory } from "../services/stores";
+import { formatMoney, formatShortDate, getMyPriceHistory } from "../services/stores";
+import { getMyRegionalPreference } from "../services/regions";
 
 const OVERVIEW_PAGE_SIZE = 6;
 
@@ -26,6 +27,7 @@ export default function Overview() {
   const pageRef = useRef(null);
   const [trackedGames, setTrackedGames] = useState([]);
   const [history, setHistory] = useState([]);
+  const [epicDeals, setEpicDeals] = useState({ currentFree: [], upcomingFree: [] });
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
 
@@ -34,11 +36,19 @@ export default function Overview() {
     Promise.all([
       getMyTrackedGames().catch(() => []),
       getMyPriceHistory(100).catch(() => []),
+      getMyRegionalPreference()
+        .then((pref) => fetch(`/api/epic-free-games?cc=${encodeURIComponent(pref?.regionCode || "IN")}`))
+        .then((res) => (res.ok ? res.json() : { currentFree: [], upcomingFree: [] }))
+        .catch(() => ({ currentFree: [], upcomingFree: [] })),
     ])
-      .then(([gamesRows, historyRows]) => {
+      .then(([gamesRows, historyRows, epicPayload]) => {
         if (!active) return;
         setTrackedGames(gamesRows);
         setHistory(historyRows);
+        setEpicDeals({
+          currentFree: epicPayload?.currentFree || [],
+          upcomingFree: epicPayload?.upcomingFree || [],
+        });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -324,6 +334,111 @@ export default function Overview() {
           </>
         )}
       </section>
+
+      {(epicDeals.currentFree.length > 0 || epicDeals.upcomingFree.length > 0) && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">
+                STAGE 3 // EPIC GAMES STORE
+              </p>
+              <h2 className="font-display text-xl font-bold text-[var(--gp-text)]">
+                {lang === "hi" ? "एपिक गेम्स मुफ्त ड्रॉप्स" : "Epic Games Free Drops"}
+              </h2>
+            </div>
+            <span className="font-mono-num text-xs text-[var(--gp-muted)]">
+              {epicDeals.currentFree.length} live · {epicDeals.upcomingFree.length} upcoming
+            </span>
+          </div>
+
+          <div className="grid gap-3.5 md:grid-cols-2">
+            {epicDeals.currentFree.map((item) => (
+              <a
+                key={item.id}
+                href={item.storeUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="group flex items-center gap-4 rounded-2xl border border-cyan-400/30 bg-[var(--gp-surface)] p-4 transition hover:border-cyan-300"
+              >
+                {item.coverImageUrl ? (
+                  <img
+                    src={item.coverImageUrl}
+                    alt={item.title}
+                    className="h-14 w-24 shrink-0 rounded-xl border border-[var(--gp-border)] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface-2)] font-mono-num text-xs font-bold text-cyan-300">
+                    EPIC
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 font-mono-num text-[9px] font-bold text-emerald-300">
+                      FREE NOW · 100% OFF
+                    </span>
+                    {item.endDate && (
+                      <span className="font-mono-num text-[10px] text-[var(--gp-muted)]">
+                        Until {formatShortDate(item.endDate)}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1 truncate font-display text-sm font-bold text-[var(--gp-text)] group-hover:text-cyan-300">
+                    {item.title}
+                  </h3>
+                  <p className="font-mono-num text-[11px] text-[var(--gp-muted)]">
+                    {item.originalPrice > 0 ? (
+                      <>
+                        Was <span className="line-through">{formatMoney(item.originalPrice, item.currency)}</span> ·{" "}
+                      </>
+                    ) : null}
+                    Claim on Epic ↗
+                  </p>
+                </div>
+              </a>
+            ))}
+
+            {epicDeals.upcomingFree.map((item) => (
+              <a
+                key={item.id}
+                href={item.storeUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="group flex items-center gap-4 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4 transition hover:border-[var(--gp-accent-border)]"
+              >
+                {item.coverImageUrl ? (
+                  <img
+                    src={item.coverImageUrl}
+                    alt={item.title}
+                    className="h-14 w-24 shrink-0 rounded-xl border border-[var(--gp-border)] object-cover opacity-85"
+                  />
+                ) : (
+                  <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface-2)] font-mono-num text-xs font-bold text-[var(--gp-muted)]">
+                    EPIC
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono-num text-[9px] font-bold text-[var(--gp-muted)]">
+                      COMING FREE
+                    </span>
+                    {item.startDate && (
+                      <span className="font-mono-num text-[10px] text-[var(--gp-muted)]">
+                        From {formatShortDate(item.startDate)}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1 truncate font-display text-sm font-bold text-[var(--gp-text)] group-hover:text-[var(--gp-accent)]">
+                    {item.title}
+                  </h3>
+                  <p className="font-mono-num text-[11px] text-[var(--gp-muted)]">
+                    View on Epic ↗
+                  </p>
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
