@@ -28,6 +28,11 @@ export default function Overview() {
   const [trackedGames, setTrackedGames] = useState([]);
   const [history, setHistory] = useState([]);
   const [epicDeals, setEpicDeals] = useState({ currentFree: [], upcomingFree: [] });
+  const [userRegion, setUserRegion] = useState("IN");
+  const [compareQuery, setCompareQuery] = useState("");
+  const [comparing, setComparing] = useState(false);
+  const [compareResult, setCompareResult] = useState(null);
+  const [compareError, setCompareError] = useState("");
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
 
@@ -37,7 +42,11 @@ export default function Overview() {
       getMyTrackedGames().catch(() => []),
       getMyPriceHistory(100).catch(() => []),
       getMyRegionalPreference()
-        .then((pref) => fetch(`/api/epic-free-games?cc=${encodeURIComponent(pref?.regionCode || "IN")}`))
+        .then((pref) => {
+          const cc = pref?.regionCode || "IN";
+          if (active) setUserRegion(cc);
+          return fetch(`/api/epic-free-games?cc=${encodeURIComponent(cc)}`);
+        })
         .then((res) => (res.ok ? res.json() : { currentFree: [], upcomingFree: [] }))
         .catch(() => ({ currentFree: [], upcomingFree: [] })),
     ])
@@ -55,6 +64,54 @@ export default function Overview() {
       });
     return () => { active = false; };
   }, []);
+
+  async function handleCompareStores(event) {
+    event.preventDefault();
+    const q = compareQuery.trim();
+    if (q.length < 2) {
+      setCompareError("Enter at least 2 characters to compare stores.");
+      return;
+    }
+    setComparing(true);
+    setCompareError("");
+    try {
+      const [steamSearchRes, epicSearchRes] = await Promise.all([
+        fetch(`/api/steam-search?q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : { games: [] })),
+        fetch(`/api/epic-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`).then((r) =>
+          r.ok ? r.json() : { games: [], regionCode: "US" },
+        ),
+      ]);
+      const topSteam = steamSearchRes?.games?.[0] || null;
+      const steamDetails = topSteam?.steamAppId
+        ? await fetch(
+            `/api/steam-details?appid=${encodeURIComponent(topSteam.steamAppId)}&cc=${encodeURIComponent(userRegion)}`,
+          )
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : null;
+      setCompareResult({
+        query: q,
+        steam: steamDetails
+          ? {
+              title: steamDetails.game?.title || topSteam.title,
+              coverImageUrl: steamDetails.game?.coverImageUrl || topSteam.coverImageUrl,
+              regionCode: steamDetails.regionCode || userRegion,
+              currency: steamDetails.currency || "INR",
+              editions: (steamDetails.editions || []).slice(0, 3),
+              storeUrl: topSteam.storeUrl,
+            }
+          : null,
+        epic: {
+          regionCode: epicSearchRes?.regionCode || "US",
+          games: (epicSearchRes?.games || []).slice(0, 3),
+        },
+      });
+    } catch (err) {
+      setCompareError(err?.message || "Unable to compare storefronts right now.");
+    } finally {
+      setComparing(false);
+    }
+  }
 
   const latestByProductKey = useMemo(() => {
     const map = new Map();
@@ -439,6 +496,117 @@ export default function Overview() {
           </div>
         </section>
       )}
+      <section className="space-y-4 rounded-3xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div>
+            <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">
+              STAGE 3 // CROSS-STOREFRONT COMPARE
+            </p>
+            <h2 className="font-display text-xl font-bold text-[var(--gp-text)]">
+              {lang === "hi" ? "स्टीम बनाम एपिक तुलना" : "Steam vs. Epic Price Compare"}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--gp-muted)]">
+              Compare live storefront editions side-by-side with native regional currencies kept separate.
+            </p>
+          </div>
+          <form onSubmit={handleCompareStores} className="flex w-full gap-2 sm:w-auto">
+            <input
+              type="text"
+              value={compareQuery}
+              onChange={(e) => setCompareQuery(e.target.value)}
+              placeholder="Search game (e.g. Cyberpunk 2077)..."
+              aria-label="Compare game across Steam and Epic"
+              className="gp-input min-w-[220px] flex-1 sm:w-64"
+            />
+            <BlindsButton
+              type="submit"
+              variant="primary"
+              disabled={comparing}
+              className="shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+            >
+              {comparing ? "SCANNING..." : "COMPARE"}
+            </BlindsButton>
+          </form>
+        </div>
+
+        {compareError && (
+          <p role="alert" className="rounded-xl border border-red-400/25 bg-red-400/10 px-4 py-2.5 text-xs text-red-300">
+            {compareError}
+          </p>
+        )}
+
+        {compareResult && (
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3 rounded-2xl border border-[var(--gp-accent-border)] bg-[var(--gp-bg-elevated)] p-4">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-accent)]">
+                  STEAM · {compareResult.steam?.regionCode || userRegion} ({compareResult.steam?.currency || "NATIVE"})
+                </span>
+                {compareResult.steam?.storeUrl && (
+                  <a
+                    href={compareResult.steam.storeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono-num text-[10px] font-semibold text-[var(--gp-accent)] underline underline-offset-2"
+                  >
+                    Open Steam ↗
+                  </a>
+                )}
+              </div>
+              {compareResult.steam ? (
+                <div className="space-y-2">
+                  <p className="font-display text-sm font-bold text-[var(--gp-text)]">{compareResult.steam.title}</p>
+                  {compareResult.steam.editions.map((ed) => (
+                    <div key={ed.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-3 py-2 text-xs">
+                      <span className="truncate text-[var(--gp-text-soft)]">{ed.label}</span>
+                      <span className="shrink-0 font-mono-num font-bold text-[var(--gp-accent)]">
+                        {ed.currentPrice !== null && ed.currentPrice !== undefined
+                          ? formatMoney(ed.currentPrice, ed.currency || compareResult.steam.currency)
+                          : "Unlisted"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--gp-muted)]">No matching Steam full-game listing found.</p>
+              )}
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-cyan-400/30 bg-[var(--gp-bg-elevated)] p-4">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                  EPIC GAMES STORE · {compareResult.epic.regionCode}
+                </span>
+              </div>
+              {compareResult.epic.games.length > 0 ? (
+                <div className="space-y-2">
+                  {compareResult.epic.games.map((g) => (
+                    <a
+                      key={g.id}
+                      href={g.storeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-3 py-2 text-xs transition hover:border-cyan-400/40"
+                    >
+                      <span className="truncate text-[var(--gp-text-soft)]">{g.title}</span>
+                      <span className="flex shrink-0 items-center gap-1.5 font-mono-num font-bold text-cyan-300">
+                        {g.discountPercent > 0 && (
+                          <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                            -{g.discountPercent}%
+                          </span>
+                        )}
+                        {formatMoney(g.currentPrice, g.currency || "USD")}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--gp-muted)]">No matching Epic Games Store offer found.</p>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
