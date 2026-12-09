@@ -70,39 +70,56 @@ function ThemeAudioPlayer({ src, playing, onBlocked, onPlayingChange, onError })
   );
 }
 
-function SteamTrailerVideo({ hlsUrl, trailerUrl, poster, soundOn = true, onBlocked }) {
+function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = true, onBlocked }) {
   const videoRef = useRef(null);
   const soundOnRef = useRef(soundOn);
   const onBlockedRef = useRef(onBlocked);
+  const [trailerIdx, setTrailerIdx] = useState(0);
+
+  const list = trailers?.length
+    ? trailers
+    : hlsUrl || trailerUrl
+      ? [{ hlsUrl, trailerUrl, trailerPoster: poster }]
+      : [];
+  const activeTrailer = list.length ? list[trailerIdx % list.length] : null;
+  const activeHls = activeTrailer?.hlsUrl || null;
+  const activeMp4 = activeTrailer?.trailerUrl || null;
+  const activePoster = activeTrailer?.trailerPoster || poster || undefined;
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return undefined;
     let hls;
 
-    const startPlayback = () => {
+    const startPlayback = async () => {
       const wantSound = soundOnRef.current;
       video.volume = 0.32;
       video.muted = !wantSound;
-      video.play().catch((err) => {
-        if (wantSound && err?.name === "NotAllowedError") onBlockedRef.current?.(true);
+      try {
+        await video.play();
+      } catch (err) {
+        if (wantSound && err?.name === "NotAllowedError") {
+          onBlockedRef.current?.(true);
+        }
+        // Only fall back to muted playback when unmuted play was rejected;
+        // once frames are playing we still attempt unmute if wantSound is true.
         video.muted = true;
         video.play().catch(() => {});
-      });
+      }
     };
 
-    if (hlsUrl) {
+    if (activeHls) {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = hlsUrl;
+        video.src = activeHls;
         startPlayback();
       } else if (Hls.isSupported()) {
         hls = new Hls({ enableWorker: true, startLevel: 0 });
-        hls.loadSource(hlsUrl);
+        hls.loadSource(activeHls);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, startPlayback);
       }
-    } else if (trailerUrl) {
-      video.src = trailerUrl;
+    } else if (activeMp4) {
+      video.src = activeMp4;
       startPlayback();
     }
 
@@ -112,7 +129,7 @@ function SteamTrailerVideo({ hlsUrl, trailerUrl, poster, soundOn = true, onBlock
       video.removeAttribute("src");
       video.load();
     };
-  }, [hlsUrl, trailerUrl]);
+  }, [activeHls, activeMp4]);
 
   useEffect(() => {
     soundOnRef.current = soundOn;
@@ -121,9 +138,12 @@ function SteamTrailerVideo({ hlsUrl, trailerUrl, poster, soundOn = true, onBlock
     if (!video) return;
     video.volume = 0.32;
     video.muted = !soundOn;
-    if (soundOn && video.paused) {
+    if (soundOn) {
       video.play().catch((err) => {
-        if (err?.name === "NotAllowedError") onBlocked?.(true);
+        if (err?.name === "NotAllowedError") {
+          onBlocked?.(true);
+          video.muted = true;
+        }
       });
     }
   }, [soundOn, onBlocked]);
@@ -131,10 +151,22 @@ function SteamTrailerVideo({ hlsUrl, trailerUrl, poster, soundOn = true, onBlock
   return (
     <video
       ref={videoRef}
-      poster={poster || undefined}
+      poster={activePoster}
       muted={!soundOn}
       autoPlay
-      loop
+      loop={list.length <= 1}
+      onPlaying={() => {
+        const video = videoRef.current;
+        if (video && soundOnRef.current && video.muted) {
+          video.muted = false;
+          video.volume = 0.32;
+        }
+      }}
+      onEnded={() => {
+        if (list.length > 1) {
+          setTrailerIdx((prev) => (prev + 1) % list.length);
+        }
+      }}
       playsInline
       className="absolute inset-0 h-full w-full object-cover object-center"
     />
@@ -410,8 +442,9 @@ function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
         )}
 
         {/* Hover Steam HLS / MP4 Trailer Video (with background theme audio when unblocked) */}
-        {hovered && (media?.hlsUrl || media?.trailerUrl) && (
+        {hovered && (media?.trailers?.length > 0 || media?.hlsUrl || media?.trailerUrl) && (
           <SteamTrailerVideo
+            trailers={media.trailers}
             hlsUrl={media.hlsUrl}
             trailerUrl={media.trailerUrl}
             poster={media.trailerPoster || game.coverImageUrl}
@@ -485,11 +518,19 @@ function GameCard({ game, onEdit, onRemove, removing, lang = "en" }) {
                   setSoundOn((prev) => !prev);
                 }}
                 style={{ color: "#ffffff" }}
-                title={soundOn ? "Mute trailer (switches to OST theme)" : "Unmute trailer audio"}
+                title={
+                  activeOst?.previewUrl
+                    ? soundOn
+                      ? "Mute trailer (switches to OST theme)"
+                      : "Unmute trailer audio"
+                    : soundOn
+                      ? "Mute trailer audio"
+                      : "Unmute trailer audio"
+                }
                 aria-label={soundOn ? "Mute trailer audio" : "Unmute trailer audio"}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-black/80 text-xs backdrop-blur-md transition hover:border-[var(--gp-accent)]"
               >
-                {soundOn ? "🔊" : "🎵"}
+                {soundOn ? "🔊" : activeOst?.previewUrl ? "🎵" : "🔇"}
               </button>
             )}
             {hovered && !hasTrailer && activeOst?.previewUrl && (
@@ -584,13 +625,18 @@ export default function MyGames() {
   const [notice, setNotice] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [audioPromptVisible, setAudioPromptVisible] = useState(false);
+  const audioUnlockedThisLoadRef = useRef(false);
 
   useEffect(() => {
     const onBlocked = () => {
-      if (sessionStorage.getItem("gp_audio_pref")) return;
+      if (audioUnlockedThisLoadRef.current) return;
+      if (sessionStorage.getItem("gp_audio_pref") === "muted") return;
       setAudioPromptVisible(true);
     };
-    const onUnlocked = () => setAudioPromptVisible(false);
+    const onUnlocked = () => {
+      audioUnlockedThisLoadRef.current = true;
+      setAudioPromptVisible(false);
+    };
     window.addEventListener("gp-audio-blocked", onBlocked);
     window.addEventListener("gp-audio-unlock", onUnlocked);
     return () => {
@@ -600,7 +646,8 @@ export default function MyGames() {
   }, []);
 
   const handleAllowAudio = useCallback(() => {
-    sessionStorage.setItem("gp_audio_pref", "allowed");
+    sessionStorage.removeItem("gp_audio_pref");
+    audioUnlockedThisLoadRef.current = true;
     try {
       const silent = new Audio(
         "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA",

@@ -2,35 +2,44 @@ const STEAM_APPDETAILS_URL = "https://store.steampowered.com/api/appdetails";
 
 export function normalizeSteamMedia(appData) {
   if (!appData || typeof appData !== "object") {
-    return { store: "steam", trailerUrl: null, hlsUrl: null, trailerPoster: null, screenshots: [] };
+    return { store: "steam", trailerUrl: null, hlsUrl: null, trailerPoster: null, trailers: [], screenshots: [] };
   }
 
   const movies = Array.isArray(appData.movies) ? appData.movies : [];
-  const firstMovie =
-    movies.find((m) => m?.highlight && (m?.hls_h264 || m?.mp4?.["480"] || m?.mp4?.max || m?.webm?.["480"] || m?.webm?.max)) ||
-    movies.find((m) => m?.hls_h264 || m?.mp4?.["480"] || m?.mp4?.max || m?.webm?.["480"] || m?.webm?.max) ||
-    null;
+  const sortedMovies = [...movies].sort((a, b) => (b?.highlight ? 1 : 0) - (a?.highlight ? 1 : 0));
+  const trailers = sortedMovies
+    .map((movie) => {
+      const mp4OrWebm =
+        movie?.mp4?.["480"] ||
+        movie?.mp4?.max ||
+        movie?.webm?.["480"] ||
+        movie?.webm?.max ||
+        null;
+      const hls = movie?.hls_h264 || null;
+      if (!hls && !mp4OrWebm) return null;
+      return {
+        trailerUrl: mp4OrWebm,
+        hlsUrl: hls,
+        trailerPoster: movie?.thumbnail || null,
+      };
+    })
+    .filter(Boolean);
 
-  const trailerUrl =
-    firstMovie?.mp4?.["480"] ||
-    firstMovie?.mp4?.max ||
-    firstMovie?.webm?.["480"] ||
-    firstMovie?.webm?.max ||
-    null;
-
-  const hlsUrl = firstMovie?.hls_h264 || null;
-  const trailerPoster = firstMovie?.thumbnail || null;
+  const firstMovie = trailers[0] || null;
+  const trailerUrl = firstMovie?.trailerUrl || null;
+  const hlsUrl = firstMovie?.hlsUrl || null;
+  const trailerPoster = firstMovie?.trailerPoster || null;
 
   const screenshots = (Array.isArray(appData.screenshots) ? appData.screenshots : [])
     .map((s) => s?.path_thumbnail || s?.path_full)
-    .filter(Boolean)
-    .slice(0, 6);
+    .filter(Boolean);
 
   return {
     store: "steam",
     trailerUrl,
     hlsUrl,
     trailerPoster,
+    trailers,
     screenshots,
   };
 }

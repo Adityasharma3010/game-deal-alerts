@@ -20,9 +20,9 @@ function hasWord(text, word) {
 }
 
 const NOISE_PENALTY_RE =
-  /\b(cover|karaoke|8-bit|lullaby|piano|tribute|synthesia|theishter|music box|remix|lofi|lo-fi)\b/i;
+  /\b(cover|karaoke|8-bit|lullaby|piano|tribute|synthesia|theishter|music box|remix|lofi|lo-fi|disney junior|preschool)\b/i;
 const OST_HINT_RE =
-  /\b(soundtrack|ost|original game|video game|original score|score|theme)\b/i;
+  /\b(soundtrack|ost|original game|video game|original score|score|theme|mixtape|ep)\b/i;
 
 export function normalizeThemeTracks(results = [], cleanedTitle = "") {
   const list = (Array.isArray(results) ? results : []).filter((item) => item?.previewUrl);
@@ -45,15 +45,18 @@ export function normalizeThemeTracks(results = [], cleanedTitle = "") {
 
     let score = 0;
     let albumWordsMatched = 0;
+    let artistWordsMatched = 0;
     let titleWordsMatched = 0;
 
     const albumStartsWithTitle =
       Boolean(normalizedTitle) &&
       new RegExp(`^${escapeRegex(normalizedTitle)}(?:\\s*[:(\\-]|$)`, "i").test(album);
     const albumHasFullTitle = Boolean(normalizedTitle) && hasWord(album, normalizedTitle);
+    const artistHasFullTitle = Boolean(normalizedTitle) && hasWord(artist, normalizedTitle);
 
     if (albumStartsWithTitle) score += 24;
     else if (albumHasFullTitle) score += 14;
+    if (artistHasFullTitle) score += 18;
 
     for (const w of words) {
       const inAlbum = hasWord(album, w);
@@ -63,27 +66,37 @@ export function normalizeThemeTracks(results = [], cleanedTitle = "") {
         score += 6;
         albumWordsMatched += 1;
       }
+      if (inArtist) {
+        score += 4;
+        artistWordsMatched += 1;
+      }
       if (inAlbum || inTrack || inArtist) {
         titleWordsMatched += 1;
       }
       if (inTrack) score += 2;
-      if (inArtist) score += 1;
     }
 
     // Strict accuracy guard: never return a weak/partial match that plays the wrong game's OST.
     if (words.length === 1) {
       if (!albumStartsWithTitle || !OST_HINT_RE.test(album)) continue;
     } else if (words.length === 2) {
-      if (titleWordsMatched < 2 || albumWordsMatched === 0) continue;
+      if (titleWordsMatched < 2 || (albumWordsMatched === 0 && artistWordsMatched < 2)) continue;
     } else if (words.length >= 3) {
       const minRequired = Math.ceil(words.length * 0.8);
-      if (titleWordsMatched < minRequired || albumWordsMatched < Math.min(2, words.length)) {
+      if (
+        titleWordsMatched < minRequired ||
+        (albumWordsMatched < Math.min(2, words.length) && artistWordsMatched < Math.min(2, words.length))
+      ) {
         continue;
       }
     }
 
+    const isOfficialGameArtistOrSingle =
+      words.length >= 2 && (artistHasFullTitle || (albumWordsMatched >= 2 && hasWord(track, words[0])));
+
     if (OST_HINT_RE.test(album)) score += 8;
     else if (OST_HINT_RE.test(hay)) score += 3;
+    else if (isOfficialGameArtistOrSingle) score += 4;
     else continue;
 
     scored.push({
@@ -106,7 +119,7 @@ export function normalizeThemeTracks(results = [], cleanedTitle = "") {
       trackName: entry.trackName,
       artistName: entry.artistName,
     });
-    if (tracks.length >= 8) break;
+    if (tracks.length >= 16) break;
   }
   return tracks;
 }
@@ -236,17 +249,39 @@ async function searchItunesTheme(query, matchTitle) {
 }
 
 async function findVerifiedTheme(queries, matchTitle) {
+  const combined = [];
+  const seen = new Set();
+  let primarySource = null;
+
+  const mergeTracks = (result) => {
+    if (!result?.tracks?.length) return;
+    if (!primarySource) primarySource = result.source;
+    for (const track of result.tracks) {
+      const key = `${(track.trackName || "").toLowerCase()}|${track.previewUrl}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      combined.push(track);
+      if (combined.length >= 16) break;
+    }
+  };
+
   for (const query of queries) {
     const spotify = await searchSpotifyTheme(query, matchTitle);
-    if (spotify?.previewUrl) return spotify;
+    mergeTracks(spotify);
 
-    const deezer = await searchDeezerTheme(query, matchTitle);
-    if (deezer?.previewUrl) return deezer;
+    if (combined.length < 10) {
+      const deezer = await searchDeezerTheme(query, matchTitle);
+      mergeTracks(deezer);
+    }
 
-    const itunes = await searchItunesTheme(query, matchTitle);
-    if (itunes?.previewUrl) return itunes;
+    if (combined.length < 10) {
+      const itunes = await searchItunesTheme(query, matchTitle);
+      mergeTracks(itunes);
+    }
+
+    if (combined.length >= 16) break;
   }
-  return packThemeResult([]);
+  return packThemeResult(combined, primarySource);
 }
 
 export default async function handler(req, res) {
@@ -257,10 +292,12 @@ export default async function handler(req, res) {
   }
 
   try {
+    const words = cleaned.split(/\s+/).filter(Boolean);
     const queries = [
       `${cleaned} Original Game Soundtrack`,
       `${cleaned} video game soundtrack`,
       `${cleaned} original soundtrack`,
+      ...(words.length >= 2 ? [`${cleaned} theme`, cleaned] : []),
     ];
 
     let theme = await findVerifiedTheme(queries, cleaned);
