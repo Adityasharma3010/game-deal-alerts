@@ -257,11 +257,11 @@ async function findVerifiedTheme(queries, matchTitle) {
     if (!result?.tracks?.length) return;
     if (!primarySource) primarySource = result.source;
     for (const track of result.tracks) {
-      const key = `${(track.trackName || "").toLowerCase()}|${track.previewUrl}`;
+      const key = (track.trackName || "").toLowerCase().trim() || track.previewUrl;
       if (seen.has(key)) continue;
       seen.add(key);
       combined.push(track);
-      if (combined.length >= 16) break;
+      if (combined.length >= 12) break;
     }
   };
 
