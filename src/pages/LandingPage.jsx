@@ -162,6 +162,7 @@ function formatMoney(amount, currency = "INR") {
 export default function LandingPage({ session }) {
   const { lang } = useLanguage();
   const rootRef = useRef(null);
+  const lenisRef = useRef(null);
   const heroDeckRef = useRef(null);
   const portalRef = useRef(null);
   const tourSectionRef = useRef(null);
@@ -199,6 +200,7 @@ export default function LandingPage({ session }) {
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
     });
+    lenisRef.current = lenis;
     lenis.on("scroll", ScrollTrigger.update);
     const tick = (time) => {
       lenis.raf(time * 1000);
@@ -208,6 +210,7 @@ export default function LandingPage({ session }) {
 
     return () => {
       gsap.ticker.remove(tick);
+      lenisRef.current = null;
       lenis.destroy();
     };
   }, []);
@@ -658,6 +661,16 @@ export default function LandingPage({ session }) {
     }
   }, [loadingFeed]);
 
+  const scrollToSection = useCallback((e, selector) => {
+    e.preventDefault();
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(selector, { offset: -68, duration: 1.25 });
+      return;
+    }
+    const target = document.querySelector(selector);
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
   // Zero-warning 3D mouse-tilt handlers using event.currentTarget
   const handleTiltMove = (e) => {
     const el = e.currentTarget;
@@ -710,19 +723,19 @@ export default function LandingPage({ session }) {
           </div>
 
           <nav className="lp-nav-links" aria-label="Landing sections">
-            <a href="#app-tour" className="lp-nav-link">
+            <a href="#app-tour" onClick={(e) => scrollToSection(e, "#app-tour")} className="lp-nav-link">
               {lang === "hi" ? "ऐप टूर" : "App Tour"}
             </a>
-            <a href="#dual-feed" className="lp-nav-link">
+            <a href="#dual-feed" onClick={(e) => scrollToSection(e, "#dual-feed")} className="lp-nav-link">
               {lang === "hi" ? "लाइव डील्स" : "Dual Feed"}
             </a>
-            <a href="#compare" className="lp-nav-link">
+            <a href="#compare" onClick={(e) => scrollToSection(e, "#compare")} className="lp-nav-link">
               {lang === "hi" ? "स्टोर तुलना" : "Steam vs Epic"}
             </a>
-            <a href="#alerts" className="lp-nav-link">
+            <a href="#alerts" onClick={(e) => scrollToSection(e, "#alerts")} className="lp-nav-link">
               {lang === "hi" ? "अलर्ट नियम" : "Alert Matrix"}
             </a>
-            <a href="#pipeline" className="lp-nav-link">
+            <a href="#pipeline" onClick={(e) => scrollToSection(e, "#pipeline")} className="lp-nav-link">
               {lang === "hi" ? "रोडमैप" : "Pipeline"}
             </a>
           </nav>
@@ -782,6 +795,7 @@ export default function LandingPage({ session }) {
               </BlindsButton>
               <a
                 href="#app-tour"
+                onClick={(e) => scrollToSection(e, "#app-tour")}
                 className="inline-flex items-center gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-6 py-4 font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--gp-text)] transition hover:border-[var(--gp-accent)]"
               >
                 {lang === "hi" ? "ऐप टूर देखें ↓" : "Tour the Platform ↓"}
