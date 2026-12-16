@@ -110,14 +110,14 @@ function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = tru
     };
 
     if (activeHls) {
-      if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = activeHls;
-        startPlayback();
-      } else if (Hls.isSupported()) {
+      if (Hls.isSupported()) {
         hls = new Hls({ enableWorker: true, startLevel: 0 });
         hls.loadSource(activeHls);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, startPlayback);
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = activeHls;
+        startPlayback();
       }
     } else if (activeMp4) {
       video.src = activeMp4;
@@ -227,6 +227,8 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     }
   }, []);
 
+  const epicProductUrl = snapshot?.store_product?.product_url || "";
+
   useEffect(() => {
     if (!hovered || media) return undefined;
     let active = true;
@@ -240,7 +242,11 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
 
     const fetchEpicMedia = () =>
       game.title
-        ? fetch(`/api/epic-media?title=${encodeURIComponent(game.title)}`).then((res) =>
+        ? fetch(
+            `/api/epic-media?title=${encodeURIComponent(game.title)}${
+              epicProductUrl ? `&url=${encodeURIComponent(epicProductUrl)}` : ""
+            }`,
+          ).then((res) =>
             res.ok ? res.json() : Promise.reject(new Error("epic-media-failed")),
           )
         : Promise.reject(new Error("no-epic-title"));
@@ -267,7 +273,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
       })
       .catch(() => { /* fallback to static artwork */ });
     return () => { active = false; };
-  }, [hovered, media, mediaMode, mediaCacheKey, game.steamAppId, game.title]);
+  }, [hovered, media, mediaMode, mediaCacheKey, game.steamAppId, game.title, epicProductUrl]);
 
   useEffect(() => {
     if (!hovered || !game.title || themeAudio) return undefined;
