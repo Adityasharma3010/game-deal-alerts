@@ -163,8 +163,7 @@ export default function LandingPage({ session }) {
   const { lang } = useLanguage();
   const rootRef = useRef(null);
   const heroDeckRef = useRef(null);
-  const kineticTopRef = useRef(null);
-  const kineticBotRef = useRef(null);
+  const portalRef = useRef(null);
   const tourSectionRef = useRef(null);
   const tourTrackRef = useRef(null);
   const ctaRef = useRef(null);
@@ -476,32 +475,19 @@ export default function LandingPage({ session }) {
         );
       });
 
-      // 2. 3D Scrubbed Kinetic Typography Planes (replaces simple marquee)
-      if (kineticTopRef.current && kineticBotRef.current) {
+      // 2. Leonida Scrubbed Iris-Mask Manifesto Portal (replaces marquee)
+      if (portalRef.current) {
         gsap.fromTo(
-          kineticTopRef.current,
-          { xPercent: -24 },
+          portalRef.current,
+          { clipPath: "inset(10% 14% 10% 14% round 40px)", scale: 0.9 },
           {
-            xPercent: 8,
+            clipPath: "inset(0% 0% 0% 0% round 28px)",
+            scale: 1,
             ease: "none",
             scrollTrigger: {
-              trigger: ".lp-kinetic-planes",
-              start: "top bottom",
-              end: "bottom top",
-              scrub: 1,
-            },
-          },
-        );
-        gsap.fromTo(
-          kineticBotRef.current,
-          { xPercent: 8 },
-          {
-            xPercent: -26,
-            ease: "none",
-            scrollTrigger: {
-              trigger: ".lp-kinetic-planes",
-              start: "top bottom",
-              end: "bottom top",
+              trigger: ".lp-portal-section",
+              start: "top 85%",
+              end: "center center",
               scrub: 1,
             },
           },
@@ -744,7 +730,7 @@ export default function LandingPage({ session }) {
           <div className="flex items-center gap-2.5">
             <LanguageSwitch />
             <ThemeToggle />
-            <BlindsButton as={Link} to="/overview" size="sm" variant="primary">
+            <BlindsButton as={Link} to="/overview" variant="primary" className="px-5 py-2.5 text-xs">
               {session ? (lang === "hi" ? "डैशबोर्ड" : "Dashboard") : lang === "hi" ? "रडार खोलें" : "Enter Radar"}
             </BlindsButton>
           </div>
@@ -784,8 +770,8 @@ export default function LandingPage({ session }) {
                 : "Your personal Steam & Epic Games price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, preview trailers + OSTs on hover, and fire 4 independent alert rules."}
             </p>
 
-            <div className="lp-hero-stagger mt-7 flex flex-wrap items-center gap-3.5">
-              <BlindsButton as={Link} to="/overview" size="lg" variant="primary">
+            <div className="lp-hero-stagger mt-7 flex flex-wrap items-center gap-4">
+              <BlindsButton as={Link} to="/overview" variant="primary" className="px-8 py-4 text-sm font-bold">
                 {session
                   ? lang === "hi"
                     ? "मेरा रडार खोलें"
@@ -796,7 +782,7 @@ export default function LandingPage({ session }) {
               </BlindsButton>
               <a
                 href="#app-tour"
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-5 py-3 font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--gp-text)] transition hover:border-[var(--gp-accent)]"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-6 py-4 font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--gp-text)] transition hover:border-[var(--gp-accent)]"
               >
                 {lang === "hi" ? "ऐप टूर देखें ↓" : "Tour the Platform ↓"}
               </a>
@@ -861,13 +847,13 @@ export default function LandingPage({ session }) {
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 {HERO_REGIONS.map((cc) => (
                   <button
                     key={cc}
                     type="button"
                     onClick={() => setRegion(cc)}
-                    className={`rounded-lg px-2 py-1 font-mono-num text-[10px] font-bold transition ${
+                    className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition ${
                       region === cc
                         ? "bg-[var(--gp-accent)]/20 text-[var(--gp-accent)] border border-[var(--gp-accent)]/50"
                         : "text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
@@ -950,33 +936,37 @@ export default function LandingPage({ session }) {
         </div>
       </section>
 
-      {/* SECTION 2 — 3D SCRUBBED KINETIC TYPOGRAPHY PLANES (REPLACES MARQUEE) */}
-      <section className="lp-kinetic-planes" aria-label="Scroll-reactive capability planes">
-        <div ref={kineticTopRef} className="lp-kinetic-band lp-kinetic-band--top">
-          <span>STEAM PACKAGES</span>
-          <span className="text-[var(--gp-accent)]">///</span>
-          <span>EPIC GAMES OFFERS</span>
-          <span className="text-[#c084fc]">///</span>
-          <span>42+ NATIVE CURRENCIES</span>
-          <span className="text-[#00ff88]">///</span>
-          <span>ZERO FAKE CONVERSIONS</span>
-          <span className="text-[var(--gp-accent)]">///</span>
-          <span>STEAM PACKAGES</span>
-          <span className="text-[var(--gp-accent)]">///</span>
-          <span>EPIC GAMES OFFERS</span>
-        </div>
-        <div ref={kineticBotRef} className="lp-kinetic-band lp-kinetic-band--bot">
-          <span>TARGET PRICE LOCK</span>
-          <span>·</span>
-          <span>MIN DISCOUNT %</span>
-          <span>·</span>
-          <span>EARLY DEAL PING</span>
-          <span>·</span>
-          <span>FIRST VERIFIED LISTING</span>
-          <span>·</span>
-          <span>HLS TRAILERS + SPOTIFY OST</span>
-          <span>·</span>
-          <span>RESEND EMAIL ALERTS</span>
+      {/* SECTION 2 — LEONIDA SCRUBBED IRIS-MASK MANIFESTO PORTAL */}
+      <section className="lp-portal-section" aria-label="GamePulse Core Architecture">
+        <div className="lp-container">
+          <div ref={portalRef} className="lp-portal-frame">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="lp-section-kicker">DUAL-STORE ARCHITECTURE // NO COMPROMISES</span>
+              <span className="lp-store-pill lp-store-pill--live">42+ NATIVE CURRENCIES</span>
+            </div>
+            <h2 className="mt-3 font-display text-2xl font-extrabold sm:text-4xl">
+              Built for Gamers Who Refuse Fake Discounts.
+            </h2>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { tag: "01 // STEAM + EPIC", title: "Dual-Storefront Lock", desc: "Track Steam packages and Epic Games Store offers in one unified watchlist." },
+                { tag: "02 // NATIVE CURRENCY", title: "Zero Fake Conversions", desc: "INR, USD, EUR, GBP, CAD & AUD stay strictly isolated per region." },
+                { tag: "03 // EDITION GUARD", title: "No Accidental DLCs", desc: "Distinguishes Standard, Deluxe & Ultimate editions from upgrades and OSTs." },
+                { tag: "04 // 6H AUTOMATION", title: "Resend Deal Dispatches", desc: "Idempotent SQL rule checks every 6 hours with instant email delivery." },
+              ].map((pillar) => (
+                <div
+                  key={pillar.tag}
+                  className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/80 p-4"
+                >
+                  <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
+                    {pillar.tag}
+                  </span>
+                  <h3 className="mt-1.5 font-display text-base font-bold">{pillar.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--gp-muted)]">{pillar.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1293,7 +1283,7 @@ export default function LandingPage({ session }) {
                 placeholder="Search any title (e.g. Cyberpunk 2077, Control)..."
                 className="flex-1 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)] px-3.5 py-2.5 text-sm text-[var(--gp-text)] outline-none focus:border-[var(--gp-accent)]"
               />
-              <BlindsButton type="submit" size="sm" variant="primary">
+              <BlindsButton type="submit" variant="primary" className="px-6 py-2.5 text-xs font-bold">
                 Compare
               </BlindsButton>
             </form>
@@ -1637,8 +1627,8 @@ export default function LandingPage({ session }) {
             <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[var(--gp-muted)] sm:text-base">
               Track the exact Steam & Epic editions you want, preview trailers & OST themes on hover, inspect regional price history, and get notified the moment your target hits.
             </p>
-            <div className="mt-7 flex justify-center">
-              <BlindsButton as={Link} to="/overview" size="lg" variant="primary">
+            <div className="mt-8 flex justify-center">
+              <BlindsButton as={Link} to="/overview" variant="primary" className="px-9 py-4 text-sm font-bold">
                 {session ? "Open Dashboard" : "Enter Dashboard"}
               </BlindsButton>
             </div>
