@@ -14,6 +14,7 @@ import {
 } from "../components/MotionPrimitives";
 import { useLanguage } from "../context/LanguageContext";
 import { localizeCurrency, localizeGameTitle } from "../i18n/translations";
+import { formatShortDate } from "../services/stores";
 import { getRegion, SUPPORTED_REGIONS } from "../services/regions";
 import "./LandingPage.css";
 
@@ -97,6 +98,7 @@ export default function LandingPage({ session = null }) {
   const [activeRegion, setActiveRegion] = useState(detectedRegion);
   const [activeLoadout, setActiveLoadout] = useState("PC");
   const [dealsByRegion, setDealsByRegion] = useState(FALLBACK_DEALS);
+  const [epicFree, setEpicFree] = useState({ currentFree: [], upcomingFree: [] });
   const [dealsSource, setDealsSource] = useState("fallback");
 
   useEffect(() => {
@@ -109,6 +111,21 @@ export default function LandingPage({ session = null }) {
         setDealsSource("live");
       })
       .catch(() => { /* Keep fallback regional showcase when offline */ });
+    return () => { active = false; };
+  }, [activeRegion]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/epic-free-games?cc=${encodeURIComponent(activeRegion)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!active || !payload) return;
+        setEpicFree({
+          currentFree: payload.currentFree || [],
+          upcomingFree: payload.upcomingFree || [],
+        });
+      })
+      .catch(() => { /* keep previous or empty state */ });
     return () => { active = false; };
   }, [activeRegion]);
 
@@ -223,13 +240,41 @@ export default function LandingPage({ session = null }) {
         y: "-=8", duration: 2.8, repeat: -1, yoyo: true, ease: "sine.inOut", stagger: 0.35,
       });
 
-      gsap.to(".lp-ticker-group", { xPercent: -100, duration: 22, ease: "none", repeat: -1 });
+      gsap.to(".lp-ticker-track", { xPercent: -50, duration: 28, ease: "none", repeat: -1 });
       const skewTo = gsap.quickTo(".lp-ticker-track", "skewX", { duration: 0.35, ease: "power3.out" });
       ScrollTrigger.create({
         trigger: root,
         start: "top top",
         end: "bottom bottom",
         onUpdate: (self) => skewTo(Math.max(-8, Math.min(8, self.getVelocity() / -240))),
+      });
+
+      gsap.from("[data-epic-card]", {
+        y: 64,
+        rotateX: 24,
+        rotateY: -12,
+        scale: 0.84,
+        autoAlpha: 0,
+        duration: 0.85,
+        stagger: 0.12,
+        ease: "expo.out",
+        clearProps: "transform,opacity,visibility",
+        scrollTrigger: { trigger: ".lp-epic-section", start: "top 82%", once: true },
+      });
+
+      gsap.fromTo(
+        ".lp-epic-beam",
+        { xPercent: -100 },
+        { xPercent: 250, duration: 2.8, ease: "power2.inOut", repeat: -1, repeatDelay: 1.2 },
+      );
+
+      gsap.to("[data-epic-float]", {
+        y: "-=6",
+        duration: 2.4,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut",
+        stagger: 0.3,
       });
 
       gsap.from("[data-bento]", {
@@ -420,7 +465,7 @@ export default function LandingPage({ session = null }) {
           <div className="lp-ticker-track">
             {[0, 1].map((dup) => (
               <div key={dup} className="lp-ticker-group" aria-hidden={dup === 1}>
-                {t.currencyTicker.map((item, i) => (
+                {[...t.currencyTicker, ...t.currencyTicker].map((item, i) => (
                   <span key={`${dup}-${item}-${i}`} className="font-mono-num lp-ticker-pill">{item}</span>
                 ))}
               </div>
@@ -481,6 +526,152 @@ export default function LandingPage({ session = null }) {
                 </div>
               </TiltCard>
             ))}
+          </div>
+        </section>
+
+        {/* EPIC GAMES STORE INTEGRATION & LIVE FREE DROPS WITH 3D GSAP */}
+        <section id="epic" className="lp-section lp-epic-section" style={{ perspective: 1200 }}>
+          <div className="relative overflow-hidden rounded-3xl border border-cyan-400/25 bg-[var(--gp-surface)] p-6 sm:p-8">
+            <div
+              aria-hidden="true"
+              className="lp-epic-beam pointer-events-none absolute top-0 left-0 h-[2px] w-1/3 bg-gradient-to-r from-transparent via-cyan-400 to-emerald-400"
+            />
+            <div className="lp-matrix-header mb-6">
+              <div>
+                <p className="font-mono-num lp-kicker text-cyan-400">
+                  {lang === "hi" ? "स्टेज 3 // एपिक गेम्स स्टोर लाइव" : "STAGE 3 // EPIC GAMES STORE LIVE"}
+                </p>
+                <h2 className="font-display lp-section-title">
+                  {lang === "hi" ? "एपिक मुफ़्त ड्रॉप्स और क्रॉस-स्टोर रडार।" : "Epic Free Drops & Cross-Store Radar."}
+                </h2>
+                <p className="lp-section-desc">
+                  {lang === "hi"
+                    ? "साप्ताहिक मुफ़्त गेम्स पकड़ें, स्टीम बनाम एपिक की कीमतों की तुलना करें, और एक साथ दोनों स्टोर ट्रैक करें।"
+                    : "Catch weekly Epic Games Store freebies, compare Steam vs. Epic side-by-side, and track both storefronts from one alert engine."}
+                </p>
+              </div>
+              <span className="font-mono-num rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-cyan-300">
+                ● STEAM + EPIC LIVE
+              </span>
+            </div>
+
+            {(epicFree.currentFree.length > 0 || epicFree.upcomingFree.length > 0) && (
+              <div className="mb-6 grid gap-4 md:grid-cols-2">
+                {epicFree.currentFree.map((item) => (
+                  <TiltCard
+                    key={item.id}
+                    data-epic-card
+                    data-epic-float
+                    maxTilt={5}
+                    className="group flex items-center gap-4 rounded-2xl border border-emerald-400/35 bg-[var(--gp-bg-elevated)] p-4 transition hover:border-emerald-300"
+                  >
+                    {item.coverImageUrl ? (
+                      <img
+                        src={item.coverImageUrl}
+                        alt={item.title}
+                        className="h-16 w-28 shrink-0 rounded-xl border border-white/10 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 font-mono-num text-xs font-bold text-emerald-300">
+                        EPIC
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-300">
+                          FREE NOW · 100% OFF
+                        </span>
+                        {item.endDate && (
+                          <span className="font-mono-num text-[10px] text-[var(--gp-muted)]">
+                            Until {formatShortDate(item.endDate)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mt-1 truncate font-display text-base font-bold text-[var(--gp-text)]">
+                        {item.title}
+                      </h3>
+                      <a
+                        href={item.storeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-0.5 inline-flex items-center gap-1 font-mono-num text-xs font-semibold text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
+                      >
+                        Claim on Epic ↗
+                      </a>
+                    </div>
+                  </TiltCard>
+                ))}
+
+                {epicFree.upcomingFree.map((item) => (
+                  <TiltCard
+                    key={item.id}
+                    data-epic-card
+                    data-epic-float
+                    maxTilt={5}
+                    className="group flex items-center gap-4 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-4 transition hover:border-cyan-400/40"
+                  >
+                    {item.coverImageUrl ? (
+                      <img
+                        src={item.coverImageUrl}
+                        alt={item.title}
+                        className="h-16 w-28 shrink-0 rounded-xl border border-white/10 object-cover opacity-85"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 font-mono-num text-xs font-bold text-cyan-300">
+                        EPIC
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono-num text-[10px] font-bold text-cyan-300">
+                          COMING FREE
+                        </span>
+                        {item.startDate && (
+                          <span className="font-mono-num text-[10px] text-[var(--gp-muted)]">
+                            From {formatShortDate(item.startDate)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mt-1 truncate font-display text-base font-bold text-[var(--gp-text)]">
+                        {item.title}
+                      </h3>
+                      <a
+                        href={item.storeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-0.5 inline-flex items-center gap-1 font-mono-num text-xs text-[var(--gp-muted)] underline underline-offset-2 hover:text-cyan-300"
+                      >
+                        Preview on Epic ↗
+                      </a>
+                    </div>
+                  </TiltCard>
+                ))}
+              </div>
+            )}
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <TiltCard data-epic-card maxTilt={5} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-5">
+                <span className="font-mono-num text-[10px] font-bold tracking-widest text-cyan-400">01 // CROSS-STORE</span>
+                <h3 className="mt-2 font-display text-lg font-bold text-[var(--gp-text)]">Steam vs. Epic Compare</h3>
+                <p className="mt-1.5 text-xs leading-5 text-[var(--gp-muted)]">
+                  Compare any game side-by-side across Steam and Epic Games Store with native currencies kept strictly separate.
+                </p>
+              </TiltCard>
+              <TiltCard data-epic-card maxTilt={5} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-5">
+                <span className="font-mono-num text-[10px] font-bold tracking-widest text-emerald-400">02 // STEAM + EPIC</span>
+                <h3 className="mt-2 font-display text-lg font-bold text-[var(--gp-text)]">Multi-Store Alerts</h3>
+                <p className="mt-1.5 text-xs leading-5 text-[var(--gp-muted)]">
+                  Arm Target Price, Minimum Discount, or Early Deal alerts on Steam, Epic, or both storefronts from a single card.
+                </p>
+              </TiltCard>
+              <TiltCard data-epic-card maxTilt={5} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-5">
+                <span className="font-mono-num text-[10px] font-bold tracking-widest text-amber-300">03 // FASTEST MEDIA</span>
+                <h3 className="mt-2 font-display text-lg font-bold text-[var(--gp-text)]">Store-Routed Trailers & OST</h3>
+                <p className="mt-1.5 text-xs leading-5 text-[var(--gp-muted)]">
+                  Fetches media from whichever store you track—and races Steam + Epic feeds via Promise.any when both are armed.
+                </p>
+              </TiltCard>
+            </div>
           </div>
         </section>
 
