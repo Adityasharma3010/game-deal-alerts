@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link } from "react-router-dom";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "lenis";
 import GamePulseLogo from "../components/GamePulseLogo";
 import CyberBackdrop from "../components/CyberBackdrop";
 import {
-  AnimatedPrice,
   BlindsButton,
   LanguageSwitch,
   ThemeToggle,
@@ -20,25 +20,7 @@ import "./LandingPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const RIBBON_TOP = [
-  { text: "STEAM + EPIC DUAL ENGINE", tone: "steam" },
-  { text: "42+ NATIVE CURRENCIES", tone: "neutral" },
-  { text: "WEEKLY EPIC FREE DROPS", tone: "epic" },
-  { text: "ZERO FAKE CONVERSIONS", tone: "neutral" },
-  { text: "STEAM PACKAGE LOCK", tone: "steam" },
-  { text: "STEAM VS EPIC COMPARE", tone: "epic" },
-];
-
-const RIBBON_BOTTOM = [
-  { text: "TARGET PRICE LOCK", tone: "neutral" },
-  { text: "MIN DISCOUNT %", tone: "steam" },
-  { text: "SMALLER DEAL EARLY PING", tone: "epic" },
-  { text: "FIRST VERIFIED LISTING", tone: "neutral" },
-  { text: "ALL-TIME LOW VERDICTS", tone: "steam" },
-  { text: "6H RESEND DISPATCH", tone: "epic" },
-];
-
-const HERO_REGIONS = ["IN", "US", "DE", "GB"];
+const HERO_REGIONS = ["IN", "US", "DE", "GB", "CA", "AU"];
 
 const ALERT_RULES_DATA = [
   {
@@ -141,10 +123,22 @@ const TIMEZONE_TO_REGION = {
   "Australia/Sydney": "AU",
 };
 
+const LANG_TO_REGION = {
+  "en-IN": "IN",
+  "hi-IN": "IN",
+  "en-GB": "GB",
+  "de-DE": "DE",
+  "en-CA": "CA",
+  "en-AU": "AU",
+  "en-US": "US",
+};
+
 function detectDefaultRegion() {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (tz && TIMEZONE_TO_REGION[tz]) return TIMEZONE_TO_REGION[tz];
+    const navLang = navigator.language || navigator.languages?.[0];
+    if (navLang && LANG_TO_REGION[navLang]) return LANG_TO_REGION[navLang];
   } catch {
     // ignore
   }
@@ -168,13 +162,15 @@ function formatMoney(amount, currency = "INR") {
 export default function LandingPage({ session }) {
   const { lang } = useLanguage();
   const rootRef = useRef(null);
-  const progressRef = useRef(null);
   const heroDeckRef = useRef(null);
-  const ribbonTopRef = useRef(null);
-  const ribbonBotRef = useRef(null);
+  const kineticTopRef = useRef(null);
+  const kineticBotRef = useRef(null);
+  const tourSectionRef = useRef(null);
+  const tourTrackRef = useRef(null);
   const ctaRef = useRef(null);
 
-  const [region, setRegion] = useState(detectDefaultRegion);
+  const [detectedRegion] = useState(detectDefaultRegion);
+  const [region, setRegion] = useState(detectedRegion);
   const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic
   const [heroStoreTab, setHeroStoreTab] = useState("dual"); // dual | steam | epic
   const [activeAlertId, setActiveAlertId] = useState("target");
@@ -194,6 +190,29 @@ export default function LandingPage({ session }) {
 
   const regionInfo = useMemo(() => getRegion(region), [region]);
 
+  // Lenis Smooth Scroll synced directly to GSAP ticker + ScrollTrigger
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return undefined;
+    }
+    const lenis = new Lenis({
+      duration: 1.25,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    });
+    lenis.on("scroll", ScrollTrigger.update);
+    const tick = (time) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(tick);
+      lenis.destroy();
+    };
+  }, []);
+
   // Fetch live Steam deals, Epic Free Drops, and live Epic catalog offers for the selected region
   useEffect(() => {
     const controller = new AbortController();
@@ -207,8 +226,8 @@ export default function LandingPage({ session }) {
     const epicFreeReq = fetch(`/api/epic-free-games?cc=${encodeURIComponent(region)}`, {
       signal: controller.signal,
     })
-      .then((r) => (r.ok ? r.json() : { freeNow: [], upcoming: [] }))
-      .catch(() => ({ freeNow: [], upcoming: [] }));
+      .then((r) => (r.ok ? r.json() : { currentFree: [], upcomingFree: [] }))
+      .catch(() => ({ currentFree: [], upcomingFree: [] }));
 
     const epicDealsReq = Promise.all(
       ["Alan Wake 2", "Cyberpunk 2077", "Control", "Hogwarts Legacy"].map((q) =>
@@ -313,6 +332,31 @@ export default function LandingPage({ session }) {
     setCompareQuery(clean);
   }, []);
 
+  // Multi-game Hero Telemetry list (up to 6 live games across Steam + Epic)
+  const heroGamesList = useMemo(() => {
+    const freeCards = (epicFree.freeNow || []).map((g) => ({
+      id: `hero-free-${g.id}`,
+      store: "epic",
+      title: g.title,
+      coverImageUrl: g.coverImageUrl,
+      currentPrice: 0,
+      discountPercent: 100,
+      currency: g.currency || regionInfo.currency,
+      isFreeDrop: true,
+    }));
+    const epicPool = [...freeCards, ...epicDeals];
+    if (heroStoreTab === "steam") return steamDeals.slice(0, 5);
+    if (heroStoreTab === "epic") return epicPool.slice(0, 5);
+
+    const mixed = [];
+    const maxLen = Math.max(steamDeals.length, epicPool.length);
+    for (let i = 0; i < maxLen && mixed.length < 6; i += 1) {
+      if (steamDeals[i]) mixed.push(steamDeals[i]);
+      if (epicPool[i] && mixed.length < 6) mixed.push(epicPool[i]);
+    }
+    return mixed;
+  }, [steamDeals, epicDeals, epicFree.freeNow, heroStoreTab, regionInfo.currency]);
+
   // Interleave Steam + Epic deals for the Dual-Store Radar grid
   const visibleFeed = useMemo(() => {
     const freeCards = (epicFree.freeNow || []).map((g) => ({
@@ -345,7 +389,7 @@ export default function LandingPage({ session }) {
     [activeAlertId],
   );
 
-  // Master GSAP Choreography (ScrollProgress, Hero Iris+3D, Velocity-Reactive Ribbon, Flip Cards, Laser Wipe, Radar Spin, Stacked Fan, Warp CTA)
+  // Rockstar / GTA 6-Grade GSAP Choreography
   useLayoutEffect(() => {
     if (
       !rootRef.current ||
@@ -354,161 +398,158 @@ export default function LandingPage({ session }) {
       return undefined;
     }
 
+    const mm = gsap.matchMedia();
     const ctx = gsap.context(() => {
-      // 1. Top Laser Scroll Progress
-      if (progressRef.current) {
-        gsap.to(progressRef.current, {
-          scaleX: 1,
-          ease: "none",
-          scrollTrigger: {
-            trigger: rootRef.current,
-            start: "top top",
-            end: "bottom bottom",
-            scrub: 0.25,
-          },
-        });
-      }
-
-      // 2. Hero Mount Kinetic Entrance
+      // 1. Hero Mount Kinetic Sequence + Multi-Layer Scroll Depth Separation
       const heroTl = gsap.timeline({ defaults: { ease: "power4.out" } });
       heroTl
         .from(".lp-hero-stagger", {
-          y: 34,
+          y: 42,
           opacity: 0,
-          rotateX: 18,
-          duration: 0.85,
-          stagger: 0.09,
+          rotateX: 20,
+          duration: 0.9,
+          stagger: 0.08,
           clearProps: "transform",
         })
         .from(
           ".lp-hero-deck",
           {
             clipPath: "inset(100% 0% 0% 0% round 26px)",
-            y: 40,
-            scale: 0.92,
+            y: 50,
+            scale: 0.9,
             opacity: 0,
             duration: 1.05,
             ease: "expo.out",
           },
-          "-=0.65",
+          "-=0.7",
         );
 
-      // Hero Depth Separation Scrub on Scroll
       gsap.to(".lp-hero-copy", {
-        y: -48,
-        opacity: 0.35,
+        y: -70,
+        opacity: 0.28,
         ease: "none",
         scrollTrigger: {
           trigger: ".lp-hero",
           start: "top top",
           end: "bottom top",
-          scrub: true,
+          scrub: 1,
         },
       });
       gsap.to(".lp-hero-deck", {
-        y: 36,
-        rotateX: -8,
+        y: 55,
+        rotateX: -10,
+        scale: 0.96,
         ease: "none",
         scrollTrigger: {
           trigger: ".lp-hero",
           start: "top top",
           end: "bottom top",
-          scrub: true,
+          scrub: 1,
         },
       });
 
-      // 3. Dual-Track Counter-Scrolling Cyber Ribbon + Velocity Skew
-      let skewTargetTop = -10;
-      let skewTargetBot = 10;
-      const topTween = ribbonTopRef.current
-        ? gsap.fromTo(
-            ribbonTopRef.current,
-            { xPercent: 0, skewX: skewTargetTop },
-            { xPercent: -50, duration: 22, ease: "none", repeat: -1 },
-          )
-        : null;
-      const botTween = ribbonBotRef.current
-        ? gsap.fromTo(
-            ribbonBotRef.current,
-            { xPercent: -50, skewX: skewTargetBot },
-            { xPercent: 0, duration: 25, ease: "none", repeat: -1 },
-          )
-        : null;
-
-      if (ribbonTopRef.current && ribbonBotRef.current) {
-        const setSkewTop = gsap.quickSetter(ribbonTopRef.current, "skewX", "deg");
-        const setSkewBot = gsap.quickSetter(ribbonBotRef.current, "skewX", "deg");
-        ScrollTrigger.create({
-          onUpdate: (self) => {
-            const v = Math.max(-18, Math.min(18, self.getVelocity() / 220));
-            setSkewTop(skewTargetTop + v);
-            setSkewBot(skewTargetBot - v);
+      // 2. 3D Scrubbed Kinetic Typography Planes (replaces simple marquee)
+      if (kineticTopRef.current && kineticBotRef.current) {
+        gsap.fromTo(
+          kineticTopRef.current,
+          { xPercent: -24 },
+          {
+            xPercent: 8,
+            ease: "none",
+            scrollTrigger: {
+              trigger: ".lp-kinetic-planes",
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 1,
+            },
           },
-        });
-
-        const sectionEl = ribbonTopRef.current.closest(".lp-marquee-section");
-        if (sectionEl) {
-          sectionEl.addEventListener("mouseenter", () => {
-            if (topTween) gsap.to(topTween, { timeScale: 0.16, duration: 0.45 });
-            if (botTween) gsap.to(botTween, { timeScale: 0.16, duration: 0.45 });
-          });
-          sectionEl.addEventListener("mouseleave", () => {
-            if (topTween) gsap.to(topTween, { timeScale: 1, duration: 0.45 });
-            if (botTween) gsap.to(botTween, { timeScale: 1, duration: 0.45 });
-          });
-        }
+        );
+        gsap.fromTo(
+          kineticBotRef.current,
+          { xPercent: 8 },
+          {
+            xPercent: -26,
+            ease: "none",
+            scrollTrigger: {
+              trigger: ".lp-kinetic-planes",
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 1,
+            },
+          },
+        );
       }
 
-      // 4. Dual-Store Feed 3D Card Flip-In
+      // 3. Pinned Rockstar-Style Horizontal App Tour on Desktop (>=1024px)
+      mm.add("(min-width: 1024px)", () => {
+        if (!tourSectionRef.current || !tourTrackRef.current) return;
+        const getScrollDistance = () =>
+          Math.max(0, tourTrackRef.current.scrollWidth - tourSectionRef.current.clientWidth + 64);
+
+        gsap.to(tourTrackRef.current, {
+          x: () => -getScrollDistance(),
+          ease: "none",
+          scrollTrigger: {
+            trigger: tourSectionRef.current,
+            pin: true,
+            scrub: 1,
+            invalidateOnRefresh: true,
+            end: () => `+=${Math.max(900, getScrollDistance())}`,
+          },
+        });
+      });
+
+      // 4. Dual-Store Feed 3D Z-Space Card Explosion
       gsap.from(".lp-feed-card", {
-        rotateY: 64,
-        rotateX: 16,
-        scale: 0.86,
+        z: -240,
+        rotateY: 52,
+        rotateX: 20,
+        scale: 0.78,
         opacity: 0,
-        duration: 0.85,
-        stagger: 0.08,
-        ease: "back.out(1.4)",
+        duration: 0.95,
+        stagger: { amount: 0.45, from: "center" },
+        ease: "back.out(1.45)",
         clearProps: "transform",
         scrollTrigger: {
           trigger: "#dual-feed",
-          start: "top 76%",
+          start: "top 78%",
           once: true,
         },
       });
 
-      // 5. Compare & Free Drops Laser ClipPath Wipe + Opposing Slide
+      // 5. Compare & Free Drops Opposing Laser ClipPath Wipe
       gsap.from(".lp-compare-left", {
-        x: -85,
+        x: -95,
         clipPath: "inset(0 100% 0 0 round 22px)",
         opacity: 0,
-        duration: 0.95,
+        duration: 1.0,
         ease: "expo.out",
         clearProps: "clipPath,transform",
         scrollTrigger: {
           trigger: "#compare",
-          start: "top 76%",
+          start: "top 78%",
           once: true,
         },
       });
       gsap.from(".lp-compare-right", {
-        x: 85,
+        x: 95,
         clipPath: "inset(0 0 0 100% round 22px)",
         opacity: 0,
-        duration: 0.95,
+        duration: 1.0,
         ease: "expo.out",
         clearProps: "clipPath,transform",
         scrollTrigger: {
           trigger: "#compare",
-          start: "top 76%",
+          start: "top 78%",
           once: true,
         },
       });
 
       // 6. Alert Matrix & Price Intel SVG Draw-In
       gsap.from(".lp-alert-bento", {
-        y: 36,
-        scale: 0.94,
-        duration: 0.75,
+        scale: 0.92,
+        opacity: 0,
+        duration: 0.6,
         stagger: 0.08,
         ease: "power3.out",
         clearProps: "transform",
@@ -529,7 +570,7 @@ export default function LandingPage({ session }) {
           ease: "power2.out",
           scrollTrigger: {
             trigger: "#intel",
-            start: "top 78%",
+            start: "top 80%",
             once: true,
           },
         });
@@ -559,17 +600,17 @@ export default function LandingPage({ session }) {
 
       // 8. Stacked-Deck 4-Storefront Roadmap Fan-Out
       gsap.from(".lp-roadmap-card", {
-        x: (idx) => (idx - 1.5) * -90,
-        rotation: (idx) => (idx - 1.5) * -9,
+        x: (idx) => (idx - 1.5) * -95,
+        rotation: (idx) => (idx - 1.5) * -10,
         scale: 0.84,
         opacity: 0,
-        duration: 0.9,
+        duration: 0.95,
         stagger: 0.08,
         ease: "back.out(1.45)",
         clearProps: "transform",
         scrollTrigger: {
           trigger: "#roadmap",
-          start: "top 78%",
+          start: "top 80%",
           once: true,
         },
       });
@@ -592,7 +633,10 @@ export default function LandingPage({ session }) {
       }
     }, rootRef);
 
-    return () => ctx.revert();
+    return () => {
+      mm.revert();
+      ctx.revert();
+    };
   }, []);
 
   useEffect(() => {
@@ -630,21 +674,6 @@ export default function LandingPage({ session }) {
     });
   };
 
-  const heroFeaturedSteam = steamDeals[0] || {
-    title: "Cyberpunk 2077",
-    currentPrice: region === "IN" ? 1199 : 23.99,
-    originalPrice: region === "IN" ? 2999 : 59.99,
-    discountPercent: 60,
-    currency: regionInfo.currency,
-  };
-  const heroFeaturedEpic = epicDeals[0] || {
-    title: "Alan Wake 2",
-    currentPrice: 24.99,
-    originalPrice: 49.99,
-    discountPercent: 50,
-    currency: "USD",
-  };
-
   const sparkPoints =
     intelRange === "30D"
       ? "0,74 36,74 72,62 108,62 144,30 180,30 216,44 252,18 288,18"
@@ -655,7 +684,6 @@ export default function LandingPage({ session }) {
   return (
     <div ref={rootRef} className="lp-root">
       <CyberBackdrop />
-      <div ref={progressRef} className="lp-scroll-progress" aria-hidden="true" />
 
       {/* Top Command Nav */}
       <header className="lp-header">
@@ -669,6 +697,9 @@ export default function LandingPage({ session }) {
           </div>
 
           <nav className="lp-nav-links" aria-label="Landing sections">
+            <a href="#app-tour" className="lp-nav-link">
+              {lang === "hi" ? "ऐप टूर" : "App Tour"}
+            </a>
             <a href="#dual-feed" className="lp-nav-link">
               {lang === "hi" ? "लाइव डील्स" : "Dual Feed"}
             </a>
@@ -677,9 +708,6 @@ export default function LandingPage({ session }) {
             </a>
             <a href="#alerts" className="lp-nav-link">
               {lang === "hi" ? "अलर्ट नियम" : "Alert Matrix"}
-            </a>
-            <a href="#intel" className="lp-nav-link">
-              {lang === "hi" ? "प्राइस इंटेल" : "Price Intel"}
             </a>
             <a href="#pipeline" className="lp-nav-link">
               {lang === "hi" ? "रोडमैप" : "Pipeline"}
@@ -696,14 +724,16 @@ export default function LandingPage({ session }) {
         </div>
       </header>
 
-      {/* SECTION 1 — KINETIC SPLIT-REACTOR HERO */}
+      {/* SECTION 1 — KINETIC SPLIT-REACTOR HERO WITH MULTI-GAME LIVE DECK */}
       <section className="lp-hero">
         <div className="lp-container lp-hero-grid">
           <div className="lp-hero-copy">
             <div className="lp-hero-stagger flex flex-wrap items-center gap-2">
               <span className="lp-store-pill lp-store-pill--steam">STEAM PACKAGES</span>
               <span className="lp-store-pill lp-store-pill--epic">EPIC GAMES STORE</span>
-              <span className="lp-store-pill lp-store-pill--live">6H AUTOMATED RADAR</span>
+              <span className="lp-store-pill lp-store-pill--live">
+                AUTO-REGION: {region} · {regionInfo.currency}
+              </span>
             </div>
 
             <h1 className="lp-hero-stagger lp-hero-title mt-5">
@@ -723,7 +753,7 @@ export default function LandingPage({ session }) {
             <p className="lp-hero-stagger mt-5 max-w-xl text-base leading-relaxed text-[var(--gp-muted)] sm:text-lg">
               {lang === "hi"
                 ? "GamePulse आपका व्यक्तिगत Steam और Epic Games प्राइस इंटेलिजेंस रडार है — सटीक क्षेत्रीय कीमतें, 4 स्वतंत्र अलर्ट नियम, ऐतिहासिक चार्ट और फ्री ड्रॉप्स एक साथ।"
-                : "Your personal Steam & Epic Games price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, compare storefronts live, and fire 4 independent alert rules."}
+                : "Your personal Steam & Epic Games price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, preview trailers + OSTs on hover, and fire 4 independent alert rules."}
             </p>
 
             <div className="lp-hero-stagger mt-7 flex flex-wrap items-center gap-3.5">
@@ -737,10 +767,10 @@ export default function LandingPage({ session }) {
                     : "Launch Dual-Store Radar"}
               </BlindsButton>
               <a
-                href="#dual-feed"
+                href="#app-tour"
                 className="inline-flex items-center gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-5 py-3 font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--gp-text)] transition hover:border-[var(--gp-accent)]"
               >
-                {lang === "hi" ? "लाइव फीड देखें ↓" : "Explore Live Feed ↓"}
+                {lang === "hi" ? "ऐप टूर देखें ↓" : "Tour the Platform ↓"}
               </a>
             </div>
 
@@ -755,7 +785,7 @@ export default function LandingPage({ session }) {
               </div>
               <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5">
                 <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
-                  Alert Triggers
+                  Alert Rules
                 </p>
                 <p className="mt-1 font-display text-xl font-extrabold text-[#c084fc]">
                   4 Independent
@@ -772,7 +802,7 @@ export default function LandingPage({ session }) {
             </div>
           </div>
 
-          {/* Interactive 3D Dual-Store Telemetry HUD */}
+          {/* Interactive 3D Multi-Game Telemetry Deck (6 live games across Steam + Epic) */}
           <div
             ref={heroDeckRef}
             onMouseMove={handleTiltMove}
@@ -780,10 +810,10 @@ export default function LandingPage({ session }) {
             className="lp-hero-deck"
           >
             <div className="lp-scanline" aria-hidden="true" />
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--gp-border)] pb-3.5">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--gp-border)] pb-3">
               <div className="flex items-center gap-1.5">
                 {[
-                  { id: "dual", label: "DUAL" },
+                  { id: "dual", label: "DUAL (6)" },
                   { id: "steam", label: "STEAM" },
                   { id: "epic", label: "EPIC" },
                 ].map((tab) => (
@@ -821,116 +851,256 @@ export default function LandingPage({ session }) {
               </div>
             </div>
 
-            <div className="relative z-10 mt-4 space-y-3">
-              {(heroStoreTab === "dual" || heroStoreTab === "steam") && (
-                <div className="rounded-2xl border border-[#00f0ff]/30 bg-[var(--gp-bg-elevated)]/85 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="lp-store-pill lp-store-pill--steam">STEAM · {region}</span>
-                    <span className="font-mono-num text-[10px] font-bold text-[#00ff88]">
-                      ALL-TIME LOW VERDICT
-                    </span>
-                  </div>
-                  <div className="mt-2.5 flex items-baseline justify-between gap-3">
-                    <p className="font-display truncate text-base font-bold">
-                      {localizeGameTitle(heroFeaturedSteam.title, lang)}
-                    </p>
-                    <div className="flex items-baseline gap-2 shrink-0">
-                      <span className="rounded-md bg-[#00ff88]/15 px-2 py-0.5 font-mono-num text-xs font-extrabold text-[#00ff88]">
-                        -{heroFeaturedSteam.discountPercent || 0}%
-                      </span>
-                      <span className="font-mono-num text-lg font-extrabold text-[var(--gp-accent)]">
-                        <AnimatedPrice
-                          value={Number(heroFeaturedSteam.currentPrice || 0)}
-                          currency={heroFeaturedSteam.currency || regionInfo.currency}
+            <div className="relative z-10 mt-3.5 space-y-2.5">
+              {loadingFeed && heroGamesList.length === 0
+                ? Array.from({ length: 4 }).map((_, idx) => (
+                    <div
+                      key={`hsk-${idx}`}
+                      className="h-14 animate-pulse rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)]/70"
+                    />
+                  ))
+                : heroGamesList.map((g) => (
+                    <div key={g.id} className="lp-hero-game-row">
+                      {g.coverImageUrl && (
+                        <img
+                          src={g.coverImageUrl}
+                          alt={g.title}
+                          className="h-11 w-18 shrink-0 rounded-lg object-cover"
                         />
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {(heroStoreTab === "dual" || heroStoreTab === "epic") && (
-                <div className="rounded-2xl border border-[#a855f7]/35 bg-[var(--gp-bg-elevated)]/85 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="lp-store-pill lp-store-pill--epic">EPIC GAMES · LIVE</span>
-                    <span className="font-mono-num text-[10px] font-bold text-[#c084fc]">
-                      {epicFree.freeNow?.[0]?.title
-                        ? `FREE NOW: ${epicFree.freeNow[0].title.slice(0, 22)}`
-                        : "HLS TRAILER + OST READY"}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 flex items-baseline justify-between gap-3">
-                    <p className="font-display truncate text-base font-bold">
-                      {localizeGameTitle(heroFeaturedEpic.title, lang)}
-                    </p>
-                    <div className="flex items-baseline gap-2 shrink-0">
-                      {heroFeaturedEpic.discountPercent > 0 && (
-                        <span className="rounded-md bg-[#a855f7]/20 px-2 py-0.5 font-mono-num text-xs font-extrabold text-[#c084fc]">
-                          -{heroFeaturedEpic.discountPercent}%
-                        </span>
                       )}
-                      <span className="font-mono-num text-lg font-extrabold text-[#c084fc]">
-                        {formatMoney(heroFeaturedEpic.currentPrice, heroFeaturedEpic.currency || "USD")}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`font-mono-num text-[9px] font-extrabold uppercase ${
+                              g.store === "epic" ? "text-[#c084fc]" : "text-[#00f0ff]"
+                            }`}
+                          >
+                            {g.store === "epic" ? "EPIC" : "STEAM"}
+                          </span>
+                          {g.isFreeDrop && (
+                            <span className="font-mono-num text-[9px] font-extrabold text-[#00ff88]">
+                              · FREE DROP
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate font-display text-sm font-bold">
+                          {localizeGameTitle(g.title, lang)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {g.discountPercent > 0 && (
+                          <span
+                            className={`rounded-md px-2 py-0.5 font-mono-num text-[11px] font-extrabold ${
+                              g.store === "epic"
+                                ? "bg-[#a855f7]/20 text-[#c084fc]"
+                                : "bg-[#00ff88]/15 text-[#00ff88]"
+                            }`}
+                          >
+                            -{g.discountPercent}%
+                          </span>
+                        )}
+                        <span
+                          className={`font-mono-num text-sm font-extrabold ${
+                            g.store === "epic" ? "text-[#c084fc]" : "text-[var(--gp-accent)]"
+                          }`}
+                        >
+                          {formatMoney(g.currentPrice, g.currency)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+            </div>
+
+            <div className="relative z-10 mt-3 flex items-center justify-between rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/70 px-3.5 py-2 font-mono-num text-[11px] text-[var(--gp-muted)]">
+              <span>
+                Region: {region} ({localizeCurrency(regionInfo.currency, lang)})
+                {region === detectedRegion ? " · Auto-Detected" : ""}
+              </span>
+              <span className="text-[var(--gp-accent-2)]">● Live Telemetry</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2 — 3D SCRUBBED KINETIC TYPOGRAPHY PLANES (REPLACES MARQUEE) */}
+      <section className="lp-kinetic-planes" aria-label="Scroll-reactive capability planes">
+        <div ref={kineticTopRef} className="lp-kinetic-band lp-kinetic-band--top">
+          <span>STEAM PACKAGES</span>
+          <span className="text-[var(--gp-accent)]">///</span>
+          <span>EPIC GAMES OFFERS</span>
+          <span className="text-[#c084fc]">///</span>
+          <span>42+ NATIVE CURRENCIES</span>
+          <span className="text-[#00ff88]">///</span>
+          <span>ZERO FAKE CONVERSIONS</span>
+          <span className="text-[var(--gp-accent)]">///</span>
+          <span>STEAM PACKAGES</span>
+          <span className="text-[var(--gp-accent)]">///</span>
+          <span>EPIC GAMES OFFERS</span>
+        </div>
+        <div ref={kineticBotRef} className="lp-kinetic-band lp-kinetic-band--bot">
+          <span>TARGET PRICE LOCK</span>
+          <span>·</span>
+          <span>MIN DISCOUNT %</span>
+          <span>·</span>
+          <span>EARLY DEAL PING</span>
+          <span>·</span>
+          <span>FIRST VERIFIED LISTING</span>
+          <span>·</span>
+          <span>HLS TRAILERS + SPOTIFY OST</span>
+          <span>·</span>
+          <span>RESEND EMAIL ALERTS</span>
+        </div>
+      </section>
+
+      {/* SECTION 3 — PINNED ROCKSTAR-STYLE HORIZONTAL APP TOUR */}
+      <section id="app-tour" ref={tourSectionRef} className="lp-tour-section">
+        <div className="lp-container">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="lp-section-kicker">INSIDE GAMEPULSE // INTERACTIVE APP TOUR</p>
+              <h2 className="lp-section-title">
+                Every Module Inside Your Radar.
+              </h2>
+            </div>
+            <span className="lp-store-pill lp-store-pill--live">
+              SCROLL TO EXPLORE 4 CHAPTERS →
+            </span>
+          </div>
+
+          <div className="lp-tour-viewport">
+            <div ref={tourTrackRef} className="lp-tour-track">
+              {/* Slide 1: My Games Hover Cards */}
+              <div className="lp-tour-slide">
+                <div className="flex items-center justify-between">
+                  <span className="lp-store-pill lp-store-pill--steam">01 // MY GAMES</span>
+                  <span className="font-mono-num text-[11px] text-[#00ff88]">
+                    HLS TRAILERS + SPOTIFY OST
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-2xl font-extrabold">
+                  Cinematic Watchlist Cards
+                </h3>
+                <p className="mt-2 text-sm text-[var(--gp-muted)]">
+                  Hover any Steam or Epic card in My Games to stream HD HLS trailers, cycle screenshots, or switch to verified Spotify/iTunes/Deezer OST previews—plus instant `Steam ↗`, `Epic ↗`, Pause/Resume, and Eject GSAP actions.
+                </p>
+                <div className="mt-5 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/85 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="lp-store-pill lp-store-pill--epic">STEAM + EPIC · IN</span>
+                      <span className="lp-store-pill lp-store-pill--live">ACTIVE</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="lp-store-pill lp-store-pill--steam">TRAILER</span>
+                      <span className="lp-store-pill lp-store-pill--epic">OST</span>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex items-baseline justify-between">
+                    <div>
+                      <p className="font-display text-lg font-bold">CONTROL Resonant</p>
+                      <p className="font-mono-num text-xs text-[var(--gp-muted)]">
+                        Digital Deluxe Edition · Target ≤ ₹1,499
+                      </p>
+                    </div>
+                    <div className="flex gap-2 font-mono-num text-xs font-bold text-[var(--gp-accent)]">
+                      <span>Steam ↗</span>
+                      <span>Epic ↗</span>
+                      <span>ARM ⚙</span>
                     </div>
                   </div>
                 </div>
-              )}
+              </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/70 px-3.5 py-2.5 font-mono-num text-[11px] text-[var(--gp-muted)]">
-                <span>Region Currency: {localizeCurrency(regionInfo.currency, lang)}</span>
-                <span className="text-[var(--gp-accent-2)]">● Verified Feed</span>
+              {/* Slide 2: Overview & Cross-Store Compare */}
+              <div className="lp-tour-slide">
+                <div className="flex items-center justify-between">
+                  <span className="lp-store-pill lp-store-pill--epic">02 // OVERVIEW</span>
+                  <span className="font-mono-num text-[11px] text-[#c084fc]">
+                    STEAM VS EPIC + FREE DROPS
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-2xl font-extrabold">
+                  Dual-Storefront Intelligence Hub
+                </h3>
+                <p className="mt-2 text-sm text-[var(--gp-muted)]">
+                  Compare Steam and Epic prices side-by-side without mixing currencies, claim weekly 100% OFF Epic Free Drops before they expire, and track regional top deals across 6+ markets.
+                </p>
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-[#00f0ff]/35 bg-[var(--gp-bg)]/85 p-3.5">
+                    <span className="font-mono-num text-[10px] font-bold text-[#00f0ff]">STEAM · IN</span>
+                    <p className="mt-1 font-display text-sm font-bold">Cyberpunk 2077</p>
+                    <p className="font-mono-num text-base font-extrabold text-[var(--gp-accent)]">₹2,999</p>
+                  </div>
+                  <div className="rounded-xl border border-[#a855f7]/35 bg-[var(--gp-bg)]/85 p-3.5">
+                    <span className="font-mono-num text-[10px] font-bold text-[#c084fc]">EPIC · USD</span>
+                    <p className="mt-1 font-display text-sm font-bold">Phantom Liberty</p>
+                    <p className="font-mono-num text-base font-extrabold text-[#c084fc]">$17.99</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Slide 3: Price History & Deal Verdicts */}
+              <div className="lp-tour-slide">
+                <div className="flex items-center justify-between">
+                  <span className="lp-store-pill lp-store-pill--steam">03 // PRICE HISTORY</span>
+                  <span className="font-mono-num text-[11px] text-[#00ff88]">
+                    ALL-TIME LOW VERDICTS
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-2xl font-extrabold">
+                  Real Historical Verdicts
+                </h3>
+                <p className="mt-2 text-sm text-[var(--gp-muted)]">
+                  Every 6h check records verified price snapshots in Supabase. Inspect 7D, 30D, 90D, 6M, 1Y, and All-Time charts per edition and region—never mixing INR, USD, EUR, or GBP.
+                </p>
+                <div className="mt-5 grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/85 p-3">
+                    <p className="font-mono-num text-[10px] text-[var(--gp-muted)]">LOWEST</p>
+                    <p className="mt-1 font-mono-num text-base font-extrabold text-[#00ff88]">₹999</p>
+                  </div>
+                  <div className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/85 p-3">
+                    <p className="font-mono-num text-[10px] text-[var(--gp-muted)]">HIGHEST</p>
+                    <p className="mt-1 font-mono-num text-base font-extrabold">₹2,999</p>
+                  </div>
+                  <div className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/85 p-3">
+                    <p className="font-mono-num text-[10px] text-[var(--gp-muted)]">VERDICT</p>
+                    <p className="mt-1 font-mono-num text-xs font-extrabold text-[#00f0ff]">BUY NOW</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Slide 4: Alert Activity & Resend Email Dispatch */}
+              <div className="lp-tour-slide">
+                <div className="flex items-center justify-between">
+                  <span className="lp-store-pill lp-store-pill--live">04 // ALERT DISPATCH</span>
+                  <span className="font-mono-num text-[11px] text-[#00ff88]">
+                    RESEND EMAIL + IN-APP LOG
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-2xl font-extrabold">
+                  Zero-Duplicate Email & HUD Alerts
+                </h3>
+                <p className="mt-2 text-sm text-[var(--gp-muted)]">
+                  Triggered Steam & Epic alerts persist in Alert Activity even if email retries are needed—delivering crisp Resend dispatches with previous price, new price, discount %, and direct store link.
+                </p>
+                <div className="mt-5 rounded-2xl border border-[#00ff88]/35 bg-[var(--gp-bg)]/85 p-4">
+                  <div className="flex items-center justify-between font-mono-num text-[10px]">
+                    <span className="font-bold text-[#00ff88]">GAMEPULSE DEAL ALERT // DELIVERED</span>
+                    <span className="text-[var(--gp-muted)]">RESEND API</span>
+                  </div>
+                  <p className="mt-2 font-display text-base font-bold">
+                    Cyberpunk 2077 Ultimate Edition · Steam · IN
+                  </p>
+                  <p className="mt-1 font-mono-num text-xs text-[var(--gp-accent)]">
+                    Dropped to ₹999 (66% OFF · Saved ₹2,000) — Target reached!
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* SECTION 2 — VELOCITY-REACTIVE DUAL-TRACK CYBER RIBBON */}
-      <section className="lp-marquee-section" aria-label="Platform capabilities ticker">
-        <div className="lp-ribbon-stack">
-          <div className="lp-ribbon-row">
-            <div ref={ribbonTopRef} className="lp-ticker-track">
-              {[...RIBBON_TOP, ...RIBBON_TOP].map((item, idx) => (
-                <span
-                  key={`rt-${idx}`}
-                  className={`lp-ticker-item ${
-                    item.tone === "steam"
-                      ? "lp-ticker-item--steam"
-                      : item.tone === "epic"
-                        ? "lp-ticker-item--epic"
-                        : ""
-                  }`}
-                >
-                  <span className="lp-ticker-dot" />
-                  {item.text}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="lp-ribbon-row">
-            <div ref={ribbonBotRef} className="lp-ticker-track">
-              {[...RIBBON_BOTTOM, ...RIBBON_BOTTOM].map((item, idx) => (
-                <span
-                  key={`rb-${idx}`}
-                  className={`lp-ticker-item ${
-                    item.tone === "steam"
-                      ? "lp-ticker-item--steam"
-                      : item.tone === "epic"
-                        ? "lp-ticker-item--epic"
-                        : ""
-                  }`}
-                >
-                  <span className="lp-ticker-dot" />
-                  {item.text}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 3 — LIVE DUAL-STORE RADAR (STEAM + EPIC GAMES) */}
+      {/* SECTION 4 — LIVE DUAL-STORE RADAR (STEAM + EPIC GAMES) */}
       <section id="dual-feed" className="lp-section">
         <div className="lp-container">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -1063,7 +1233,7 @@ export default function LandingPage({ session }) {
         </div>
       </section>
 
-      {/* SECTION 4 — STEAM VS EPIC LIVE COMPARE & EPIC WEEKLY FREE DROPS */}
+      {/* SECTION 5 — STEAM VS EPIC LIVE COMPARE & EPIC WEEKLY FREE DROPS */}
       <section id="compare" className="lp-section">
         <div className="lp-container grid gap-6 lg:grid-cols-2">
           {/* Left: Live Cross-Storefront Compare */}
@@ -1238,10 +1408,9 @@ export default function LandingPage({ session }) {
         </div>
       </section>
 
-      {/* SECTION 5 — 4-RULE ALERT MATRIX & PRICE INTELLIGENCE */}
+      {/* SECTION 6 — 4-RULE ALERT MATRIX & PRICE INTELLIGENCE */}
       <section id="alerts" className="lp-section">
         <div className="lp-container grid gap-6 lg:grid-cols-12">
-          {/* 4-Rule Alert Matrix */}
           <div className="lg:col-span-7 space-y-4">
             <p className="lp-section-kicker">04 // PRECISION ALERT ENGINE</p>
             <h2 className="lp-section-title">Four Rules. Zero Noise.</h2>
@@ -1353,7 +1522,7 @@ export default function LandingPage({ session }) {
         </div>
       </section>
 
-      {/* SECTION 6 — 6H RADAR PIPELINE & 4-STOREFRONT ROADMAP */}
+      {/* SECTION 7 — 6H RADAR PIPELINE & 4-STOREFRONT ROADMAP */}
       <section id="pipeline" className="lp-section">
         <div className="lp-container space-y-10">
           <div className="lp-radar-stage">
@@ -1385,7 +1554,6 @@ export default function LandingPage({ session }) {
             </div>
           </div>
 
-          {/* 4-Storefront Roadmap Fan-Out */}
           <div id="roadmap">
             <div className="flex items-end justify-between gap-4">
               <div>
@@ -1421,7 +1589,7 @@ export default function LandingPage({ session }) {
         </div>
       </section>
 
-      {/* SECTION 7 — WARP-GATE FINAL CTA */}
+      {/* SECTION 8 — WARP-GATE FINAL CTA */}
       <section className="lp-section pt-6">
         <div className="lp-container">
           <div

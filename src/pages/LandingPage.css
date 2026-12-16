@@ -1,4 +1,4 @@
-/* GamePulse — Dual-Store (Steam + Epic) Cyber Intelligence Landing */
+/* GamePulse — Rockstar-Grade Dual-Store (Steam + Epic) Landing */
 
 .lp-root {
   position: relative;
@@ -8,24 +8,10 @@
   color: var(--gp-text);
 }
 
-.lp-scroll-progress {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  z-index: 60;
-  transform-origin: left center;
-  transform: scaleX(0);
-  background: linear-gradient(90deg, #00f0ff, #00ff88, #a855f7, #00f0ff);
-  box-shadow: 0 0 14px rgba(0, 240, 255, 0.75);
-  pointer-events: none;
-}
-
 .lp-container {
   position: relative;
   z-index: 2;
-  max-width: 1280px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 0 20px;
 }
@@ -58,7 +44,7 @@
 .lp-nav-links {
   display: none;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
 }
 
 @media (min-width: 1024px) {
@@ -82,7 +68,7 @@
   color: var(--gp-accent);
 }
 
-/* Dual-store badge pills */
+/* Store & Status Pills */
 .lp-store-pill {
   display: inline-flex;
   align-items: center;
@@ -99,7 +85,7 @@
 }
 
 .lp-store-pill--steam {
-  border-color: rgba(0, 240, 255, 0.35);
+  border-color: rgba(0, 240, 255, 0.38);
   color: #00f0ff;
 }
 
@@ -116,13 +102,13 @@
 /* Hero Section */
 .lp-hero {
   position: relative;
-  padding: 56px 0 64px;
-  perspective: 1400px;
+  padding: 48px 0 64px;
+  perspective: 1600px;
 }
 
 @media (min-width: 1024px) {
   .lp-hero {
-    padding: 72px 0 84px;
+    padding: 64px 0 80px;
   }
 }
 
@@ -134,14 +120,14 @@
 
 @media (min-width: 1024px) {
   .lp-hero-grid {
-    grid-template-columns: 1.08fr 0.92fr;
-    gap: 48px;
+    grid-template-columns: 1fr 1.05fr;
+    gap: 44px;
   }
 }
 
 .lp-hero-title {
   font-family: var(--font-display, sans-serif);
-  font-size: clamp(2.35rem, 5vw, 4.15rem);
+  font-size: clamp(2.3rem, 4.8vw, 4.1rem);
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.03em;
@@ -154,18 +140,18 @@
   color: transparent;
 }
 
-/* Hero Interactive Telemetry Deck */
+/* Hero Multi-Game Telemetry Deck */
 .lp-hero-deck {
   position: relative;
   border-radius: 26px;
-  border: 1px solid color-mix(in srgb, var(--gp-accent) 32%, var(--gp-border));
+  border: 1px solid color-mix(in srgb, var(--gp-accent) 34%, var(--gp-border));
   background:
     radial-gradient(circle at 12% 0%, rgba(0, 240, 255, 0.14), transparent 52%),
     radial-gradient(circle at 92% 100%, rgba(168, 85, 247, 0.16), transparent 55%),
     color-mix(in srgb, var(--gp-surface) 92%, transparent);
-  padding: 22px;
+  padding: 20px;
   box-shadow:
-    0 30px 80px -28px rgba(0, 0, 0, 0.65),
+    0 34px 90px -28px rgba(0, 0, 0, 0.7),
     0 0 0 1px rgba(255, 255, 255, 0.04) inset;
   transform-style: preserve-3d;
   overflow: hidden;
@@ -178,11 +164,11 @@
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    rgba(0, 240, 255, 0.06) 50%,
+    rgba(0, 240, 255, 0.07) 50%,
     transparent 100%
   );
-  height: 90px;
-  animation: lpScanMove 5.5s linear infinite;
+  height: 96px;
+  animation: lpScanMove 5.2s linear infinite;
 }
 
 @keyframes lpScanMove {
@@ -190,79 +176,107 @@
     transform: translateY(-100px);
   }
   100% {
-    transform: translateY(520px);
+    transform: translateY(580px);
   }
 }
 
-/* Dual-Track Cyber Ribbon Marquee */
-.lp-marquee-section {
+.lp-hero-game-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--gp-border);
+  background: color-mix(in srgb, var(--gp-bg-elevated) 86%, transparent);
+  padding: 10px 12px;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.lp-hero-game-row:hover {
+  border-color: var(--gp-accent);
+  transform: translateX(4px);
+}
+
+/* 3D Scrubbed Kinetic Typography Planes (replaces simple marquee) */
+.lp-kinetic-planes {
   position: relative;
-  padding: 18px 0;
+  padding: 28px 0;
   border-top: 1px solid var(--gp-border);
   border-bottom: 1px solid var(--gp-border);
-  background: color-mix(in srgb, var(--gp-surface) 60%, transparent);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(0, 240, 255, 0.08), transparent 65%),
+    color-mix(in srgb, var(--gp-surface) 65%, transparent);
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000 10%,
-    #000 90%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000 10%,
-    #000 90%,
-    transparent 100%
-  );
+  perspective: 900px;
 }
 
-.lp-ribbon-stack {
+.lp-kinetic-band {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.lp-ribbon-row {
-  display: flex;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.lp-ticker-track {
-  display: inline-flex;
   align-items: center;
-  gap: 28px;
+  gap: 32px;
+  white-space: nowrap;
+  font-family: var(--font-display, sans-serif);
+  font-size: clamp(1.35rem, 2.8vw, 2.35rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
   will-change: transform;
 }
 
-.lp-ticker-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--gp-muted);
+.lp-kinetic-band--top {
+  color: var(--gp-text);
+  transform: rotateX(10deg);
 }
 
-.lp-ticker-item--steam {
-  color: var(--gp-accent);
+.lp-kinetic-band--bot {
+  margin-top: 8px;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--gp-accent) 65%, transparent);
+  transform: rotateX(-10deg);
 }
 
-.lp-ticker-item--epic {
-  color: #c084fc;
+/* Pinned Rockstar-Style Horizontal Feature Tour */
+.lp-tour-section {
+  position: relative;
+  padding: 72px 0;
+  overflow: hidden;
 }
 
-.lp-ticker-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--gp-accent-2);
-  box-shadow: 0 0 10px var(--gp-accent-2);
+.lp-tour-viewport {
+  margin-top: 28px;
+  overflow: hidden;
+}
+
+.lp-tour-track {
+  display: grid;
+  gap: 20px;
+}
+
+@media (min-width: 1024px) {
+  .lp-tour-track {
+    display: flex;
+    gap: 28px;
+    width: max-content;
+    will-change: transform;
+  }
+}
+
+.lp-tour-slide {
+  position: relative;
+  border-radius: 26px;
+  border: 1px solid color-mix(in srgb, var(--gp-accent) 28%, var(--gp-border));
+  background:
+    radial-gradient(circle at 10% 0%, rgba(0, 240, 255, 0.1), transparent 50%),
+    color-mix(in srgb, var(--gp-surface) 92%, transparent);
+  padding: 28px;
+  backdrop-filter: blur(16px);
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .lp-tour-slide {
+    width: 760px;
+    flex-shrink: 0;
+  }
 }
 
 /* Section Scaffolding */
@@ -283,13 +297,12 @@
 .lp-section-title {
   margin-top: 8px;
   font-family: var(--font-display, sans-serif);
-  font-size: clamp(1.75rem, 3.2vw, 2.65rem);
+  font-size: clamp(1.8rem, 3.3vw, 2.75rem);
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.12;
 }
 
-/* Cards & Panels */
 .lp-panel {
   position: relative;
   border-radius: 22px;
@@ -320,7 +333,6 @@
   box-shadow: 0 22px 45px -22px rgba(168, 85, 247, 0.35);
 }
 
-/* Filter & Tab Controls */
 .lp-tab-btn {
   padding: 7px 14px;
   border-radius: 10px;
@@ -418,8 +430,5 @@
 @media (prefers-reduced-motion: reduce) {
   .lp-scanline {
     animation: none;
-  }
-  .lp-scroll-progress {
-    display: none;
   }
 }
