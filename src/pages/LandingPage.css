@@ -361,13 +361,16 @@
   background: linear-gradient(90deg, var(--gp-accent), var(--gp-accent-2));
 }
 
-/* Currency Ticker */
+/* Cyber Ribbon Ticker (edge-faded, zero boxy pills) */
 .lp-ticker-bar {
+  position: relative;
   overflow: hidden;
   border-top: 1px solid var(--gp-border);
   border-bottom: 1px solid var(--gp-border);
-  background: var(--gp-surface);
-  padding: 15px 0;
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.04), rgba(184, 255, 44, 0.03), rgba(0, 240, 255, 0.04));
+  padding: 16px 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
 }
 
 .lp-ticker-track {
@@ -378,27 +381,35 @@
 
 .lp-ticker-group {
   display: flex;
+  align-items: center;
   flex-shrink: 0;
-  gap: 14px;
-  padding-right: 14px;
+  gap: 28px;
+  padding-right: 28px;
   will-change: transform;
 }
 
-.lp-ticker-pill {
-  padding: 7px 15px;
-  border-radius: 8px;
-  border: 1px solid var(--gp-border);
-  background: var(--gp-bg-elevated);
+.lp-ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--gp-text-soft);
   white-space: nowrap;
 }
 
-.lp-ticker-pill--accent {
-  border-color: var(--gp-accent-border);
-  background: var(--gp-accent-soft);
+.lp-ticker-item--accent {
   color: var(--gp-accent);
-  font-weight: 700;
+}
+
+.lp-ticker-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--gp-accent-2);
+  box-shadow: 0 0 8px var(--gp-accent-2);
 }
 
 /* Regional Matrix Section */

@@ -29,11 +29,19 @@ export default function GamingCursor() {
     gsap.set(arrow, { xPercent: 0, yPercent: 0, autoAlpha: 0 });
     gsap.set([lock, ibeam, pulse], { xPercent: -50, yPercent: -50, autoAlpha: 0 });
 
-    const setX = [arrow, lock, ibeam].map((el) => gsap.quickTo(el, "x", { duration: 0.01, ease: "none" }));
-    const setY = [arrow, lock, ibeam].map((el) => gsap.quickTo(el, "y", { duration: 0.01, ease: "none" }));
+    const setX = [arrow, lock, ibeam].map((el) => gsap.quickSetter(el, "x", "px"));
+    const setY = [arrow, lock, ibeam].map((el) => gsap.quickSetter(el, "y", "px"));
 
     let visible = false;
     let mode = "default";
+
+    const resolveMode = (target) => {
+      if (!(target instanceof Element)) return "default";
+      if (target.closest("input, textarea, [contenteditable='true']")) return "text";
+      if (target.closest("a, button, [role='button'], [role='tab'], select, label, .gp-blinds-btn")) return "button";
+      if (target.closest("p, h1, h2, h3, h4, td, th")) return "text";
+      return "default";
+    };
 
     const applyMode = (nextMode) => {
       if (mode === nextMode && visible) return;
@@ -43,6 +51,7 @@ export default function GamingCursor() {
         scale: nextMode === "default" ? 1 : 0.7,
         duration: 0.14,
         ease: "power2.out",
+        overwrite: "auto",
       });
       gsap.to(lock, {
         autoAlpha: nextMode === "button" ? 1 : 0,
@@ -50,43 +59,26 @@ export default function GamingCursor() {
         rotation: nextMode === "button" ? 0 : -45,
         duration: 0.18,
         ease: "back.out(2)",
+        overwrite: "auto",
       });
       gsap.to(ibeam, {
         autoAlpha: nextMode === "text" ? 1 : 0,
         scaleY: nextMode === "text" ? 1 : 0.5,
         duration: 0.15,
         ease: "power2.out",
+        overwrite: "auto",
       });
     };
 
     const onMove = (e) => {
-      if (!visible) {
-        visible = true;
-        applyMode(mode);
-      }
+      if (!visible) visible = true;
       for (const fx of setX) fx(e.clientX);
       for (const fy of setY) fy(e.clientY);
+      applyMode(resolveMode(e.target));
     };
 
     const onOver = (e) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (!target) {
-        applyMode("default");
-        return;
-      }
-      if (target.closest("input, textarea, [contenteditable='true']")) {
-        applyMode("text");
-        return;
-      }
-      if (target.closest("a, button, [role='button'], [role='tab'], select, label")) {
-        applyMode("button");
-        return;
-      }
-      if (target.closest("p, h1, h2, h3, h4, td, th")) {
-        applyMode("text");
-        return;
-      }
-      applyMode("default");
+      applyMode(resolveMode(e.target));
     };
 
     const onDown = (e) => {
