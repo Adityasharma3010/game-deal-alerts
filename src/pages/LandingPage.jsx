@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -20,965 +20,1441 @@ import "./LandingPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const TELEMETRY_TICKER = [
-  "STEAM + EPIC LIVE",
-  "42+ NATIVE CURRENCIES",
-  "ZERO FAKE CONVERSIONS",
-  "WEEKLY EPIC FREE DROPS",
-  "ALL-TIME LOW VERDICTS",
-  "SMALLER DEAL EARLY PINGS",
-  "STEAM VS EPIC COMPARE",
-  "6H AUTOMATED SCANS",
+const RIBBON_TOP = [
+  { text: "STEAM + EPIC DUAL ENGINE", tone: "steam" },
+  { text: "42+ NATIVE CURRENCIES", tone: "neutral" },
+  { text: "WEEKLY EPIC FREE DROPS", tone: "epic" },
+  { text: "ZERO FAKE CONVERSIONS", tone: "neutral" },
+  { text: "STEAM PACKAGE LOCK", tone: "steam" },
+  { text: "STEAM VS EPIC COMPARE", tone: "epic" },
+];
+
+const RIBBON_BOTTOM = [
+  { text: "TARGET PRICE LOCK", tone: "neutral" },
+  { text: "MIN DISCOUNT %", tone: "steam" },
+  { text: "SMALLER DEAL EARLY PING", tone: "epic" },
+  { text: "FIRST VERIFIED LISTING", tone: "neutral" },
+  { text: "ALL-TIME LOW VERDICTS", tone: "steam" },
+  { text: "6H RESEND DISPATCH", tone: "epic" },
+];
+
+const HERO_REGIONS = ["IN", "US", "DE", "GB"];
+
+const ALERT_RULES_DATA = [
+  {
+    id: "target",
+    code: "RULE_01 // TARGET_LOCK",
+    title: "Exact Target Price",
+    titleHi: "सटीक टारगेट प्राइस",
+    badge: "STEAM + EPIC",
+    example: "Cyberpunk 2077 Ultimate · ≤ ₹999 (IN) or ≤ $24.99 (US)",
+    desc: "Arm a hard regional price ceiling. GamePulse checks native storefront currency without fake exchange conversions and dispatches immediately when crossed.",
+    descHi: "अपनी क्षेत्रीय करेंसी में सटीक कीमत तय करें। कीमत नीचे आते ही तुरंत अलर्ट मिलता है।",
+  },
+  {
+    id: "discount",
+    code: "RULE_02 // DISCOUNT_FLOOR",
+    title: "Minimum Discount %",
+    titleHi: "न्यूनतम छूट %",
+    badge: "EDITION-SAFE",
+    example: "Resident Evil Requiem · ≥ 70% OFF",
+    desc: "Trigger on percentage drop across Steam packages or Epic offers. DLCs, soundtracks, and upgrades are filtered out so your rule only watches the real edition.",
+    descHi: "तय छूट प्रतिशत पर अलर्ट पाएं। DLC और साउंडट्रैक को फ़िल्टर कर सही एडिशन ट्रैक होता है।",
+  },
+  {
+    id: "early",
+    code: "RULE_03 // EARLY_PING",
+    title: "Smaller Deal Early Ping",
+    titleHi: "अर्ली डील पिंग",
+    badge: "DUAL-THRESHOLD",
+    example: "Main Target: 60% OFF · Early Ping: 15% OFF",
+    desc: "Run a secondary early-warning rule alongside your deep-discount target so you catch rare launch or mid-week sales without lowering your main threshold.",
+    descHi: "मुख्य टारगेट बदले बिना छोटे डिस्काउंट पर भी पहले सूचना पाएं।",
+  },
+  {
+    id: "listing",
+    code: "RULE_04 // FIRST_LISTING",
+    title: "First Verified Listing",
+    titleHi: "पहली सत्यापित लिस्टिंग",
+    badge: "UPCOMING GAMES",
+    example: "Marvel's Iron Man · ANANTA · Pre-order Launch",
+    desc: "Track unpriced upcoming Steam & Epic titles right now. The moment a store publishes a verified regional price, GamePulse locks it and alerts you.",
+    descHi: "आने वाले अनप्राइस्ड गेम्स को अभी ट्रैक करें—कीमत आते ही तुरंत अलर्ट मिलेगा।",
+  },
+];
+
+const PIPELINE_STAGES = [
+  {
+    step: "01 // DUAL-STORE SCAN",
+    title: "Steam + Epic 6h Sweep",
+    desc: "Automated GitHub Actions & Vercel workers sweep active Steam packages and Epic Games Store listings every 6 hours with retry resilience.",
+  },
+  {
+    step: "02 // CURRENCY GUARD",
+    title: "Native Region Isolation",
+    desc: "Every snapshot validates expected regional currency (INR, USD, EUR, GBP, CAD, AUD) and rejects mismatched currencies before writing history.",
+  },
+  {
+    step: "03 // RESEND DISPATCH",
+    title: "Idempotent Alert Delivery",
+    desc: "SQL rules evaluate target, discount, early ping, and first-listing triggers, creating persistent alert events and dispatching Resend emails.",
+  },
+];
+
+const ROADMAP_DECK = [
+  {
+    store: "Steam Store",
+    status: "LIVE",
+    tone: "steam",
+    detail: "Package-level edition lock, 42+ regions, HLS trailers, screenshots & full price history.",
+  },
+  {
+    store: "Epic Games Store",
+    status: "LIVE",
+    tone: "epic",
+    detail: "Weekly Free Drops, cross-store comparison, Store Content HLS trailers & 6h monitoring.",
+  },
+  {
+    store: "Xbox / Microsoft",
+    status: "STAGE 3",
+    tone: "neutral",
+    detail: "Regional PC & Console storefront expansion with unified edition and currency tracking.",
+  },
+  {
+    store: "PlayStation Store",
+    status: "PLANNED",
+    tone: "neutral",
+    detail: "Console wishlist & cross-platform deal comparison on the unified GamePulse radar.",
+  },
 ];
 
 const TIMEZONE_TO_REGION = {
-  "Asia/Kolkata": "IN", "Asia/Calcutta": "IN",
-  "America/New_York": "US", "America/Chicago": "US", "America/Denver": "US", "America/Los_Angeles": "US",
-  "Europe/Berlin": "DE", "Europe/London": "GB", "Asia/Tokyo": "JP", "America/Toronto": "CA",
-  "Australia/Sydney": "AU", "Asia/Singapore": "SG", "America/Sao_Paulo": "BR", "Asia/Seoul": "KR",
-  "Europe/Paris": "FR", "Europe/Warsaw": "PL", "Europe/Stockholm": "SE", "Asia/Dubai": "AE",
+  "Asia/Kolkata": "IN",
+  "Asia/Calcutta": "IN",
+  "America/New_York": "US",
+  "America/Chicago": "US",
+  "America/Denver": "US",
+  "America/Los_Angeles": "US",
+  "Europe/London": "GB",
+  "Europe/Berlin": "DE",
+  "America/Toronto": "CA",
+  "Australia/Sydney": "AU",
 };
 
-function detectBrowserSteamRegion() {
+function detectDefaultRegion() {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const tzCode = TIMEZONE_TO_REGION[tz];
-    if (tzCode && SUPPORTED_REGIONS.some((r) => r.code === tzCode)) return tzCode;
-
-    const locales = [navigator.language, ...(navigator.languages || [])].filter(Boolean);
-    for (const loc of locales) {
-      const match = String(loc).match(/[-_]([A-Za-z]{2})$/);
-      const code = match?.[1]?.toUpperCase();
-      if (code && SUPPORTED_REGIONS.some((r) => r.code === code)) return code;
-    }
-  } catch { /* ignore Intl/navigator errors */ }
+    if (tz && TIMEZONE_TO_REGION[tz]) return TIMEZONE_TO_REGION[tz];
+  } catch {
+    // ignore
+  }
   return "IN";
 }
 
-const FALLBACK_DEALS = {
-  IN: [
-    { id: "fb-in-1", title: "Red Dead Redemption 2", edition: "Steam Storefront", price: 1055, originalPrice: 3199, currency: "INR", discountPercent: 67, platform: "steam" },
-    { id: "fb-in-2", title: "Grand Theft Auto V", edition: "Steam Storefront", price: 990, originalPrice: 2320, currency: "INR", discountPercent: 57, platform: "steam" },
-    { id: "fb-in-3", title: "Cyberpunk 2077", edition: "Steam Storefront", price: 1799, originalPrice: 3599, currency: "INR", discountPercent: 50, platform: "steam" },
-    { id: "fb-in-4", title: "Elden Ring", edition: "Steam Storefront", price: 2999, originalPrice: 3999, currency: "INR", discountPercent: 25, platform: "steam" },
-  ],
-  US: [
-    { id: "fb-us-1", title: "Red Dead Redemption 2", edition: "Steam Storefront", price: 19.79, originalPrice: 59.99, currency: "USD", discountPercent: 67, platform: "steam" },
-    { id: "fb-us-2", title: "Grand Theft Auto V", edition: "Steam Storefront", price: 14.98, originalPrice: 29.99, currency: "USD", discountPercent: 50, platform: "steam" },
-    { id: "fb-us-3", title: "Cyberpunk 2077", edition: "Steam Storefront", price: 29.99, originalPrice: 59.99, currency: "USD", discountPercent: 50, platform: "steam" },
-    { id: "fb-us-4", title: "Elden Ring", edition: "Steam Storefront", price: 41.99, originalPrice: 59.99, currency: "USD", discountPercent: 30, platform: "steam" },
-  ],
-  DE: [
-    { id: "fb-de-1", title: "Red Dead Redemption 2", edition: "Steam Storefront", price: 19.79, originalPrice: 59.99, currency: "EUR", discountPercent: 67, platform: "steam" },
-    { id: "fb-de-2", title: "Grand Theft Auto V", edition: "Steam Storefront", price: 14.98, originalPrice: 29.99, currency: "EUR", discountPercent: 50, platform: "steam" },
-    { id: "fb-de-3", title: "Cyberpunk 2077", edition: "Steam Storefront", price: 29.99, originalPrice: 59.99, currency: "EUR", discountPercent: 50, platform: "steam" },
-    { id: "fb-de-4", title: "Elden Ring", edition: "Steam Storefront", price: 41.99, originalPrice: 59.99, currency: "EUR", discountPercent: 30, platform: "steam" },
-  ],
-  GB: [
-    { id: "fb-gb-1", title: "Red Dead Redemption 2", edition: "Steam Storefront", price: 17.99, originalPrice: 54.99, currency: "GBP", discountPercent: 67, platform: "steam" },
-    { id: "fb-gb-2", title: "Grand Theft Auto V", edition: "Steam Storefront", price: 12.99, originalPrice: 24.99, currency: "GBP", discountPercent: 48, platform: "steam" },
-    { id: "fb-gb-3", title: "Cyberpunk 2077", edition: "Steam Storefront", price: 24.99, originalPrice: 49.99, currency: "GBP", discountPercent: 50, platform: "steam" },
-    { id: "fb-gb-4", title: "Elden Ring", edition: "Steam Storefront", price: 34.99, originalPrice: 49.99, currency: "GBP", discountPercent: 30, platform: "steam" },
-  ],
-};
+function formatMoney(amount, currency = "INR") {
+  if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return "—";
+  if (Number(amount) === 0) return "FREE";
+  try {
+    return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: currency === "INR" ? 0 : 2,
+    }).format(Number(amount));
+  } catch {
+    return `${currency} ${amount}`;
+  }
+}
 
-export default function LandingPage({ session = null }) {
-  const { t, lang, registerLogoTap } = useLanguage();
+export default function LandingPage({ session }) {
+  const { lang } = useLanguage();
   const rootRef = useRef(null);
-  const headerRef = useRef(null);
-  const marqueeTlRef = useRef([]);
-  const matrixRef = useRef(null);
-  const regionRailRef = useRef(null);
-  const regionPillRef = useRef(null);
-  const loadoutRailRef = useRef(null);
-  const loadoutPillRef = useRef(null);
-  const loadoutCardRef = useRef(null);
-  const loadoutScanRef = useRef(null);
+  const progressRef = useRef(null);
+  const heroDeckRef = useRef(null);
+  const ribbonTopRef = useRef(null);
+  const ribbonBotRef = useRef(null);
+  const ctaRef = useRef(null);
 
-  const detectedRegion = useMemo(() => detectBrowserSteamRegion(), []);
-  const matrixRegionTabs = useMemo(() => {
-    const baseCodes = [detectedRegion, "IN", "US", "DE", "GB"];
-    const uniqueCodes = [...new Set(baseCodes)].slice(0, 4);
-    return uniqueCodes.map((code) => {
-      const fromT = t.regionTabs.find((tab) => tab.code === code);
-      if (fromT) return fromT;
-      const info = getRegion(code);
-      return { code, label: `${info?.name || code} · ${info?.currency || "USD"}`, currency: info?.currency || "USD" };
-    });
-  }, [detectedRegion, t.regionTabs]);
+  const [region, setRegion] = useState(detectDefaultRegion);
+  const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic
+  const [heroStoreTab, setHeroStoreTab] = useState("dual"); // dual | steam | epic
+  const [activeAlertId, setActiveAlertId] = useState("target");
+  const [intelRange, setIntelRange] = useState("90D");
 
-  const [activeRegion, setActiveRegion] = useState(detectedRegion);
-  const [activeLoadout, setActiveLoadout] = useState("PC");
-  const [dealsByRegion, setDealsByRegion] = useState(FALLBACK_DEALS);
-  const [epicFree, setEpicFree] = useState({ currentFree: [], upcomingFree: [] });
-  const [dealsSource, setDealsSource] = useState("fallback");
+  // Live Steam + Epic data
+  const [steamDeals, setSteamDeals] = useState([]);
+  const [epicDeals, setEpicDeals] = useState([]);
+  const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
+  const [loadedRegion, setLoadedRegion] = useState(null);
+  const loadingFeed = loadedRegion !== region;
 
+  // Interactive Steam vs Epic Compare
+  const [compareQuery, setCompareQuery] = useState("Cyberpunk 2077");
+  const [compareInput, setCompareInput] = useState("Cyberpunk 2077");
+  const [compareData, setCompareData] = useState({ steam: [], epic: [], loading: true });
+
+  const regionInfo = useMemo(() => getRegion(region), [region]);
+
+  // Fetch live Steam deals, Epic Free Drops, and live Epic catalog offers for the selected region
   useEffect(() => {
-    let active = true;
-    fetch(`/api/top-deals?cc=${encodeURIComponent(activeRegion)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        if (!active || !payload?.deals?.length) return;
-        setDealsByRegion((prev) => ({ ...prev, [activeRegion]: payload.deals }));
-        setDealsSource("live");
-      })
-      .catch(() => { /* Keep fallback regional showcase when offline */ });
-    return () => { active = false; };
-  }, [activeRegion]);
+    const controller = new AbortController();
 
-  useEffect(() => {
-    let active = true;
-    fetch(`/api/epic-free-games?cc=${encodeURIComponent(activeRegion)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        if (!active || !payload) return;
-        setEpicFree({
-          currentFree: payload.currentFree || [],
-          upcomingFree: payload.upcomingFree || [],
-        });
-      })
-      .catch(() => { /* keep previous or empty state */ });
-    return () => { active = false; };
-  }, [activeRegion]);
+    const steamReq = fetch(`/api/top-deals?cc=${encodeURIComponent(region)}`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : { deals: [] }))
+      .catch(() => ({ deals: [] }));
 
-  useLayoutEffect(() => {
-    const rail = regionRailRef.current;
-    const pill = regionPillRef.current;
-    if (!rail || !pill) return;
-    const btn = rail.querySelector(`[data-region-tab="${activeRegion}"]`);
-    if (!btn) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.set(pill, { x: btn.offsetLeft, width: btn.offsetWidth });
-      return;
-    }
-    gsap.to(pill, { x: btn.offsetLeft, width: btn.offsetWidth, duration: 0.38, ease: "back.out(1.6)" });
-  }, [activeRegion, lang]);
+    const epicFreeReq = fetch(`/api/epic-free-games?cc=${encodeURIComponent(region)}`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : { freeNow: [], upcoming: [] }))
+      .catch(() => ({ freeNow: [], upcoming: [] }));
 
-  useLayoutEffect(() => {
-    const rail = loadoutRailRef.current;
-    const pill = loadoutPillRef.current;
-    if (!rail || !pill) return;
-    const btn = rail.querySelector(`[data-loadout-tab="${activeLoadout}"]`);
-    if (!btn) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.set(pill, { x: btn.offsetLeft, width: btn.offsetWidth });
-      return;
-    }
-    gsap.to(pill, { x: btn.offsetLeft, width: btn.offsetWidth, duration: 0.36, ease: "back.out(1.6)" });
-  }, [activeLoadout, lang]);
+    const epicDealsReq = Promise.all(
+      ["Alan Wake 2", "Cyberpunk 2077", "Control", "Hogwarts Legacy"].map((q) =>
+        fetch(`/api/epic-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(region)}`, {
+          signal: controller.signal,
+        })
+          .then((r) => (r.ok ? r.json() : { games: [] }))
+          .then((d) => (d.games?.[0] ? { ...d.games[0], regionCode: d.regionCode || region } : null))
+          .catch(() => null),
+      ),
+    );
 
-  function handleRegionSwitch(code) {
-    if (code === activeRegion) return;
-    setActiveRegion(code);
-    if (matrixRef.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.fromTo(
-        matrixRef.current.querySelectorAll(".lp-deal-card"),
-        { y: 20, rotateY: -18, scale: 0.93, autoAlpha: 0.25 },
-        { y: 0, rotateY: 0, scale: 1, autoAlpha: 1, duration: 0.45, stagger: 0.06, ease: "power4.out", clearProps: "transform,opacity,visibility" },
+    Promise.all([steamReq, epicFreeReq, epicDealsReq]).then(([steamJson, freeJson, epicList]) => {
+      if (controller.signal.aborted) return;
+      setSteamDeals(
+        (steamJson?.deals || []).slice(0, 6).map((d) => ({
+          id: d.id || `steam-${d.steamAppId}`,
+          store: "steam",
+          title: d.title || d.name || "Steam Deal",
+          coverImageUrl: d.headerImage || d.coverImageUrl,
+          currentPrice: d.price ?? d.finalPrice ?? d.currentPrice ?? null,
+          originalPrice: d.originalPrice ?? null,
+          discountPercent: d.discountPercent || 0,
+          currency: d.currency || regionInfo.currency,
+          storeUrl: d.url || d.storeUrl || `https://store.steampowered.com/app/${d.steamAppId}/`,
+        })),
       );
-    }
-  }
-
-  function handleLoadoutSwitch(key) {
-    if (key === activeLoadout) return;
-    setActiveLoadout(key);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (loadoutScanRef.current) {
-      gsap.fromTo(
-        loadoutScanRef.current,
-        { yPercent: -10, autoAlpha: 0.9 },
-        { yPercent: 110, autoAlpha: 0, duration: 0.45, ease: "power2.inOut" },
-      );
-    }
-    if (loadoutCardRef.current) {
-      gsap.fromTo(
-        loadoutCardRef.current,
-        { rotateX: -8, scale: 0.97 },
-        { rotateX: 0, scale: 1, duration: 0.42, ease: "back.out(1.6)", clearProps: "transform" },
-      );
-    }
-  }
-
-  function scrollToSection(e, selector) {
-    e.preventDefault();
-    const target = document.querySelector(selector);
-    if (!target) return;
-    const top = target.getBoundingClientRect().top + window.scrollY - 72;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      window.scrollTo(0, top);
-      return;
-    }
-    const obj = { y: window.scrollY };
-    gsap.to(obj, {
-      y: top,
-      duration: 0.85,
-      ease: "power3.inOut",
-      onUpdate: () => window.scrollTo(0, obj.y),
-    });
-  }
-
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.set(root.querySelectorAll("[data-hero], [data-deck-card], [data-stage], [data-bento], [data-platform]"), {
-        clearProps: "opacity,transform,visibility",
+      setEpicFree({
+        freeNow: freeJson?.currentFree || freeJson?.freeNow || [],
+        upcoming: freeJson?.upcomingFree || freeJson?.upcoming || [],
       });
+      setEpicDeals(
+        epicList.filter(Boolean).map((g) => ({
+          id: `epic-${g.id}`,
+          store: "epic",
+          title: g.title,
+          coverImageUrl: g.coverImageUrl,
+          currentPrice: g.currentPrice,
+          originalPrice: g.originalPrice,
+          discountPercent: g.discountPercent || 0,
+          currency: g.currency || "USD",
+          storeUrl: g.storeUrl,
+        })),
+      );
+      setLoadedRegion(region);
+    });
+
+    return () => controller.abort();
+  }, [region, regionInfo.currency]);
+
+  // Interactive Steam vs Epic Compare fetch
+  useEffect(() => {
+    const clean = String(compareQuery || "").trim();
+    if (clean.length < 2) return undefined;
+    const controller = new AbortController();
+    Promise.all([
+      fetch(`/api/steam-search?q=${encodeURIComponent(clean)}&cc=${encodeURIComponent(region)}`, {
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? r.json() : { games: [] }))
+        .then(async (steamRes) => {
+          const top = steamRes?.games?.[0];
+          if (!top?.steamAppId) return [];
+          const det = await fetch(
+            `/api/steam-details?appid=${encodeURIComponent(top.steamAppId)}&cc=${encodeURIComponent(region)}`,
+            { signal: controller.signal },
+          )
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
+          const ed = det?.editions?.[0];
+          return [
+            {
+              ...top,
+              currentPrice: ed?.currentPrice ?? null,
+              originalPrice: ed?.originalPrice ?? null,
+              discountPercent: ed?.discountPercent ?? 0,
+              currency: ed?.currency || regionInfo.currency,
+            },
+          ];
+        })
+        .catch(() => []),
+      fetch(`/api/epic-search?q=${encodeURIComponent(clean)}&cc=${encodeURIComponent(region)}`, {
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? r.json() : { games: [] }))
+        .catch(() => ({ games: [] })),
+    ]).then(([steamList, epicRes]) => {
+      if (controller.signal.aborted) return;
+      setCompareData({
+        steam: steamList,
+        epic: (epicRes?.games || []).slice(0, 2),
+        loading: false,
+      });
+    });
+    return () => controller.abort();
+  }, [compareQuery, region, regionInfo.currency]);
+
+  const triggerCompare = useCallback((term) => {
+    const clean = String(term || "").trim();
+    if (clean.length < 2) return;
+    setCompareData((prev) => ({ ...prev, loading: true }));
+    setCompareQuery(clean);
+  }, []);
+
+  // Interleave Steam + Epic deals for the Dual-Store Radar grid
+  const visibleFeed = useMemo(() => {
+    const freeCards = (epicFree.freeNow || []).map((g) => ({
+      id: `epic-free-${g.id}`,
+      store: "epic",
+      title: g.title,
+      coverImageUrl: g.coverImageUrl,
+      currentPrice: 0,
+      originalPrice: g.originalPrice,
+      discountPercent: 100,
+      currency: g.currency || regionInfo.currency,
+      storeUrl: g.storeUrl,
+      isFreeDrop: true,
+    }));
+    const epicCombined = [...freeCards, ...epicDeals].slice(0, 6);
+    if (storeFilter === "steam") return steamDeals.slice(0, 6);
+    if (storeFilter === "epic") return epicCombined.slice(0, 6);
+
+    const mixed = [];
+    const maxLen = Math.max(steamDeals.length, epicCombined.length);
+    for (let i = 0; i < maxLen && mixed.length < 6; i += 1) {
+      if (steamDeals[i]) mixed.push(steamDeals[i]);
+      if (epicCombined[i] && mixed.length < 6) mixed.push(epicCombined[i]);
+    }
+    return mixed;
+  }, [steamDeals, epicDeals, epicFree.freeNow, storeFilter, regionInfo.currency]);
+
+  const activeAlert = useMemo(
+    () => ALERT_RULES_DATA.find((a) => a.id === activeAlertId) || ALERT_RULES_DATA[0],
+    [activeAlertId],
+  );
+
+  // Master GSAP Choreography (ScrollProgress, Hero Iris+3D, Velocity-Reactive Ribbon, Flip Cards, Laser Wipe, Radar Spin, Stacked Fan, Warp CTA)
+  useLayoutEffect(() => {
+    if (
+      !rootRef.current ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       return undefined;
     }
 
     const ctx = gsap.context(() => {
-      if (headerRef.current) {
-        ScrollTrigger.create({
-          trigger: root,
-          start: "top -48",
-          onEnter: () => gsap.to(headerRef.current, { paddingTop: 8, paddingBottom: 8, boxShadow: "0 12px 36px rgba(0, 240, 255, 0.14)", duration: 0.3, ease: "power2.out" }),
-          onLeaveBack: () => gsap.to(headerRef.current, { paddingTop: 14, paddingBottom: 14, boxShadow: "none", duration: 0.3, ease: "power2.out" }),
-        });
-      }
-      // Top Scroll-Linked Progress Bar
-      gsap.fromTo(
-        ".lp-scroll-progress",
-        { scaleX: 0 },
-        {
+      // 1. Top Laser Scroll Progress
+      if (progressRef.current) {
+        gsap.to(progressRef.current, {
           scaleX: 1,
           ease: "none",
-          scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: true },
-        },
-      );
+          scrollTrigger: {
+            trigger: rootRef.current,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.25,
+          },
+        });
+      }
 
-      // Hero 3D Kinetic Entrance
-      const heroTl = gsap.timeline({ defaults: { ease: "expo.out" } });
+      // 2. Hero Mount Kinetic Entrance
+      const heroTl = gsap.timeline({ defaults: { ease: "power4.out" } });
       heroTl
-        .from("[data-hero='tag']", { x: -48, scale: 0.85, skewX: -14, autoAlpha: 0, duration: 0.55 })
-        .from("[data-hero='line']", {
-          yPercent: 135,
-          rotateX: -58,
-          skewY: 5,
-          scale: 1.15,
-          autoAlpha: 0,
-          duration: 0.95,
-          stagger: 0.12,
-          transformOrigin: "50% 100%",
-        }, "-=0.3")
-        .from("[data-hero='sub']", { y: 26, rotateX: 18, autoAlpha: 0, duration: 0.6 }, "-=0.55")
-        .from("[data-hero='cta']", { y: 22, scale: 0.86, autoAlpha: 0, duration: 0.55, ease: "back.out(1.8)" }, "-=0.4")
-        .from("[data-hero='stat']", {
-          y: 30,
-          scale: 0.72,
-          rotateX: 28,
-          autoAlpha: 0,
-          duration: 0.75,
-          stagger: 0.08,
-          ease: "elastic.out(1, 0.58)",
-        }, "-=0.35")
-        .from("[data-deck-card]", {
-          x: 110,
-          y: 48,
-          rotateY: 38,
-          rotateZ: 16,
-          scale: 0.74,
-          autoAlpha: 0,
-          duration: 0.9,
-          stagger: 0.13,
-          ease: "back.out(1.8)",
-          clearProps: "opacity,visibility",
-        }, "-=0.72");
+        .from(".lp-hero-stagger", {
+          y: 34,
+          opacity: 0,
+          rotateX: 18,
+          duration: 0.85,
+          stagger: 0.09,
+          clearProps: "transform",
+        })
+        .from(
+          ".lp-hero-deck",
+          {
+            clipPath: "inset(100% 0% 0% 0% round 26px)",
+            y: 40,
+            scale: 0.92,
+            opacity: 0,
+            duration: 1.05,
+            ease: "expo.out",
+          },
+          "-=0.65",
+        );
 
-      gsap.to("[data-deck-card]", {
-        y: "-=10",
-        rotateZ: (i) => (i % 2 === 0 ? 1.8 : -1.8),
-        duration: 2.4,
-        repeat: -1,
-        yoyo: true,
-        ease: "sine.inOut",
-        stagger: 0.28,
-      });
-
-      // Scroll-scrubbed 3D depth separation on Hero
-      gsap.to(".lp-hero-left", {
+      // Hero Depth Separation Scrub on Scroll
+      gsap.to(".lp-hero-copy", {
         y: -48,
-        rotateX: 6,
+        opacity: 0.35,
         ease: "none",
-        scrollTrigger: { trigger: ".lp-hero-split", start: "top top", end: "bottom top", scrub: 0.6 },
+        scrollTrigger: {
+          trigger: ".lp-hero",
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
+        },
       });
       gsap.to(".lp-hero-deck", {
-        y: -84,
-        rotateY: -10,
+        y: 36,
+        rotateX: -8,
         ease: "none",
-        scrollTrigger: { trigger: ".lp-hero-split", start: "top top", end: "bottom top", scrub: 0.6 },
-      });
-
-      const tlTop = gsap.to(".lp-ticker-track--top", { xPercent: -50, duration: 26, ease: "none", repeat: -1 });
-      const tlBottom = gsap.fromTo(
-        ".lp-ticker-track--bottom",
-        { xPercent: -50 },
-        { xPercent: 0, duration: 30, ease: "none", repeat: -1 },
-      );
-      marqueeTlRef.current = [tlTop, tlBottom];
-
-      const skewTop = gsap.quickTo(".lp-ticker-track--top", "skewX", { duration: 0.28, ease: "power3.out" });
-      const skewBottom = gsap.quickTo(".lp-ticker-track--bottom", "skewX", { duration: 0.28, ease: "power3.out" });
-      ScrollTrigger.create({
-        trigger: root,
-        start: "top top",
-        end: "bottom bottom",
-        onUpdate: (self) => {
-          const v = Math.max(-12, Math.min(12, self.getVelocity() / -180));
-          skewTop(v);
-          skewBottom(-v);
+        scrollTrigger: {
+          trigger: ".lp-hero",
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
         },
       });
 
-      // Holographic Trading-Card Deal Flip-In on Regional Matrix
-      gsap.from(".lp-deal-card", {
-        y: 64,
-        rotateY: 72,
-        rotateX: 16,
-        scale: 0.78,
-        autoAlpha: 0,
-        transformPerspective: 1000,
-        transformOrigin: "left center",
-        duration: 0.85,
-        stagger: 0.09,
-        ease: "back.out(1.7)",
-        clearProps: "transform,opacity,visibility",
-        scrollTrigger: { trigger: "#deals", start: "top 80%", once: true },
-      });
+      // 3. Dual-Track Counter-Scrolling Cyber Ribbon + Velocity Skew
+      let skewTargetTop = -10;
+      let skewTargetBot = 10;
+      const topTween = ribbonTopRef.current
+        ? gsap.fromTo(
+            ribbonTopRef.current,
+            { xPercent: 0, skewX: skewTargetTop },
+            { xPercent: -50, duration: 22, ease: "none", repeat: -1 },
+          )
+        : null;
+      const botTween = ribbonBotRef.current
+        ? gsap.fromTo(
+            ribbonBotRef.current,
+            { xPercent: -50, skewX: skewTargetBot },
+            { xPercent: 0, duration: 25, ease: "none", repeat: -1 },
+          )
+        : null;
 
-      // Epic Showcase Cyber Clip-Path Wipe + 3D Pop
-      gsap.fromTo(
-        ".lp-epic-shell",
-        { clipPath: "inset(0 100% 0 0)", autoAlpha: 0.4 },
-        {
-          clipPath: "inset(0 0% 0 0)",
-          autoAlpha: 1,
-          duration: 0.95,
-          ease: "expo.inOut",
-          clearProps: "clipPath",
-          scrollTrigger: { trigger: ".lp-epic-section", start: "top 84%", once: true },
-        },
-      );
-
-      gsap.from("[data-epic-card]", {
-        y: 72,
-        rotateX: 28,
-        rotateY: -18,
-        scale: 0.78,
-        autoAlpha: 0,
-        duration: 0.9,
-        stagger: 0.11,
-        ease: "expo.out",
-        clearProps: "transform,opacity,visibility",
-        scrollTrigger: { trigger: ".lp-epic-section", start: "top 78%", once: true },
-      });
-
-      gsap.fromTo(
-        ".lp-epic-beam",
-        { xPercent: -100 },
-        { xPercent: 340, duration: 2.2, ease: "power2.inOut", repeat: -1, repeatDelay: 0.8 },
-      );
-
-      gsap.to("[data-epic-float]", {
-        y: "-=7",
-        duration: 2.2,
-        repeat: -1,
-        yoyo: true,
-        ease: "sine.inOut",
-        stagger: 0.25,
-      });
-
-      // Alternating 3D Wing Fly-In on Bento Arsenal
-      gsap.from("[data-bento]", {
-        x: (i) => (i % 2 === 0 ? -90 : 90),
-        y: 52,
-        rotateX: 24,
-        rotateY: (i) => (i % 2 === 0 ? 18 : -18),
-        scale: 0.82,
-        autoAlpha: 0,
-        duration: 0.95,
-        stagger: 0.11,
-        ease: "expo.out",
-        clearProps: "transform,opacity,visibility",
-        scrollTrigger: { trigger: ".lp-bento-grid", start: "top 82%", once: true },
-      });
-
-      gsap.from(".lp-cap-chip", {
-        scale: 0.6,
-        y: 20,
-        rotateX: -24,
-        autoAlpha: 0,
-        duration: 0.6,
-        stagger: 0.07,
-        ease: "elastic.out(1, 0.6)",
-        clearProps: "transform,opacity,visibility",
-        scrollTrigger: { trigger: ".lp-cap-grid", start: "top 88%", once: true },
-      });
-
-      // Stacked Deck Explosion on Platforms
-      gsap.from("[data-platform]", {
-        x: (i) => (1.5 - i) * 120,
-        y: 80,
-        scale: 0.7,
-        rotateZ: (i) => (i - 1.5) * 16,
-        rotateY: -36,
-        autoAlpha: 0,
-        duration: 1.0,
-        stagger: 0.1,
-        ease: "elastic.out(1, 0.68)",
-        clearProps: "transform,opacity,visibility",
-        scrollTrigger: { trigger: ".lp-platforms-grid", start: "top 82%", once: true },
-      });
-
-      // Final CTA 3D Warp-Gate Zoom
-      gsap.fromTo(
-        ".lp-cta-panel",
-        { scale: 0.78, rotateX: 22, y: 50 },
-        {
-          scale: 1,
-          rotateX: 0,
-          y: 0,
-          ease: "none",
-          scrollTrigger: { trigger: ".lp-cta-wrap", start: "top 92%", end: "top 44%", scrub: 0.45 },
-        },
-      );
-
-      const mm = gsap.matchMedia();
-      mm.add("(min-width: 960px)", () => {
-        const radarTl = gsap.timeline({
-          scrollTrigger: { trigger: ".lp-radar-pinned", start: "top 12%", end: "+=640", pin: true, scrub: 0.65 },
+      if (ribbonTopRef.current && ribbonBotRef.current) {
+        const setSkewTop = gsap.quickSetter(ribbonTopRef.current, "skewX", "deg");
+        const setSkewBot = gsap.quickSetter(ribbonBotRef.current, "skewX", "deg");
+        ScrollTrigger.create({
+          onUpdate: (self) => {
+            const v = Math.max(-18, Math.min(18, self.getVelocity() / 220));
+            setSkewTop(skewTargetTop + v);
+            setSkewBot(skewTargetBot - v);
+          },
         });
-        radarTl
-          .to(".lp-radar-beam", { scaleX: 1, ease: "none" }, 0)
-          .to(".lp-reticle-spin", { rotation: 720, ease: "none" }, 0)
-          .to(".lp-reticle-inner", { rotation: -1080, ease: "none", transformOrigin: "50% 50%" }, 0)
-          .fromTo("[data-stage='0']", { opacity: 0.2, x: -72, rotateX: 30, rotateY: -14, scale: 0.8 }, { opacity: 1, x: 0, rotateX: 0, rotateY: 0, scale: 1 }, 0)
-          .fromTo("[data-stage='1']", { opacity: 0.2, y: 64, rotateX: 30, scale: 0.8 }, { opacity: 1, y: 0, rotateX: 0, scale: 1 }, 0.33)
-          .fromTo("[data-stage='2']", { opacity: 0.2, x: 72, rotateX: 30, rotateY: 14, scale: 0.8 }, { opacity: 1, x: 0, rotateX: 0, rotateY: 0, scale: 1 }, 0.66);
+
+        const sectionEl = ribbonTopRef.current.closest(".lp-marquee-section");
+        if (sectionEl) {
+          sectionEl.addEventListener("mouseenter", () => {
+            if (topTween) gsap.to(topTween, { timeScale: 0.16, duration: 0.45 });
+            if (botTween) gsap.to(botTween, { timeScale: 0.16, duration: 0.45 });
+          });
+          sectionEl.addEventListener("mouseleave", () => {
+            if (topTween) gsap.to(topTween, { timeScale: 1, duration: 0.45 });
+            if (botTween) gsap.to(botTween, { timeScale: 1, duration: 0.45 });
+          });
+        }
+      }
+
+      // 4. Dual-Store Feed 3D Card Flip-In
+      gsap.from(".lp-feed-card", {
+        rotateY: 64,
+        rotateX: 16,
+        scale: 0.86,
+        opacity: 0,
+        duration: 0.85,
+        stagger: 0.08,
+        ease: "back.out(1.4)",
+        clearProps: "transform",
+        scrollTrigger: {
+          trigger: "#dual-feed",
+          start: "top 76%",
+          once: true,
+        },
       });
-    }, root);
+
+      // 5. Compare & Free Drops Laser ClipPath Wipe + Opposing Slide
+      gsap.from(".lp-compare-left", {
+        x: -85,
+        clipPath: "inset(0 100% 0 0 round 22px)",
+        opacity: 0,
+        duration: 0.95,
+        ease: "expo.out",
+        clearProps: "clipPath,transform",
+        scrollTrigger: {
+          trigger: "#compare",
+          start: "top 76%",
+          once: true,
+        },
+      });
+      gsap.from(".lp-compare-right", {
+        x: 85,
+        clipPath: "inset(0 0 0 100% round 22px)",
+        opacity: 0,
+        duration: 0.95,
+        ease: "expo.out",
+        clearProps: "clipPath,transform",
+        scrollTrigger: {
+          trigger: "#compare",
+          start: "top 76%",
+          once: true,
+        },
+      });
+
+      // 6. Alert Matrix & Price Intel SVG Draw-In
+      gsap.from(".lp-alert-bento", {
+        y: 36,
+        scale: 0.94,
+        duration: 0.75,
+        stagger: 0.08,
+        ease: "power3.out",
+        clearProps: "transform",
+        scrollTrigger: {
+          trigger: "#alerts",
+          start: "top 85%",
+          once: true,
+        },
+      });
+
+      const sparkPath = rootRef.current.querySelector(".lp-sparkline-path");
+      if (sparkPath && typeof sparkPath.getTotalLength === "function") {
+        const len = sparkPath.getTotalLength();
+        gsap.set(sparkPath, { strokeDasharray: len, strokeDashoffset: len });
+        gsap.to(sparkPath, {
+          strokeDashoffset: 0,
+          duration: 1.5,
+          ease: "power2.out",
+          scrollTrigger: {
+            trigger: "#intel",
+            start: "top 78%",
+            once: true,
+          },
+        });
+      }
+
+      // 7. Overdrive Counter-Rotating Radar Rings (720° / -1080°)
+      gsap.to(".lp-radar-ring--outer", {
+        rotation: 720,
+        ease: "none",
+        scrollTrigger: {
+          trigger: "#pipeline",
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+      gsap.to(".lp-radar-ring--inner", {
+        rotation: -1080,
+        ease: "none",
+        scrollTrigger: {
+          trigger: "#pipeline",
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      // 8. Stacked-Deck 4-Storefront Roadmap Fan-Out
+      gsap.from(".lp-roadmap-card", {
+        x: (idx) => (idx - 1.5) * -90,
+        rotation: (idx) => (idx - 1.5) * -9,
+        scale: 0.84,
+        opacity: 0,
+        duration: 0.9,
+        stagger: 0.08,
+        ease: "back.out(1.45)",
+        clearProps: "transform",
+        scrollTrigger: {
+          trigger: "#roadmap",
+          start: "top 78%",
+          once: true,
+        },
+      });
+
+      // 9. Warp-Gate Final CTA Zoom
+      if (ctaRef.current) {
+        gsap.from(ctaRef.current, {
+          scale: 0.84,
+          rotateX: 16,
+          opacity: 0,
+          duration: 0.95,
+          ease: "expo.out",
+          clearProps: "transform",
+          scrollTrigger: {
+            trigger: ctaRef.current,
+            start: "top 85%",
+            once: true,
+          },
+        });
+      }
+    }, rootRef);
 
     return () => ctx.revert();
   }, []);
 
-  const currentDeals = dealsByRegion[activeRegion] || FALLBACK_DEALS.IN;
-  const top3Hero = currentDeals.slice(0, 3);
-  const currentLoadout = t.loadoutModes[activeLoadout];
+  useEffect(() => {
+    if (!loadingFeed) {
+      ScrollTrigger.refresh();
+    }
+  }, [loadingFeed]);
+
+  // Zero-warning 3D mouse-tilt handlers using event.currentTarget
+  const handleTiltMove = (e) => {
+    const el = e.currentTarget;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    gsap.to(el, {
+      rotateY: nx * 9,
+      rotateX: -ny * 8,
+      transformPerspective: 1000,
+      duration: 0.35,
+      ease: "power2.out",
+      overwrite: "auto",
+    });
+  };
+
+  const handleTiltLeave = (e) => {
+    const el = e.currentTarget;
+    if (!el) return;
+    gsap.to(el, {
+      rotateY: 0,
+      rotateX: 0,
+      duration: 0.55,
+      ease: "power3.out",
+      overwrite: "auto",
+    });
+  };
+
+  const heroFeaturedSteam = steamDeals[0] || {
+    title: "Cyberpunk 2077",
+    currentPrice: region === "IN" ? 1199 : 23.99,
+    originalPrice: region === "IN" ? 2999 : 59.99,
+    discountPercent: 60,
+    currency: regionInfo.currency,
+  };
+  const heroFeaturedEpic = epicDeals[0] || {
+    title: "Alan Wake 2",
+    currentPrice: 24.99,
+    originalPrice: 49.99,
+    discountPercent: 50,
+    currency: "USD",
+  };
+
+  const sparkPoints =
+    intelRange === "30D"
+      ? "0,74 36,74 72,62 108,62 144,30 180,30 216,44 252,18 288,18"
+      : intelRange === "1Y"
+        ? "0,22 36,22 72,48 108,16 144,58 180,40 216,66 252,14 288,18"
+        : "0,66 36,52 72,52 108,34 144,68 180,26 216,54 252,16 288,18";
 
   return (
-    <div ref={rootRef} className="lp-arena">
-      <div
-        aria-hidden="true"
-        className="lp-scroll-progress pointer-events-none fixed inset-x-0 top-0 z-50 h-[2px] origin-left bg-gradient-to-r from-[var(--gp-accent)] via-[var(--gp-accent-2)] to-cyan-400"
-      />
+    <div ref={rootRef} className="lp-root">
       <CyberBackdrop />
+      <div ref={progressRef} className="lp-scroll-progress" aria-hidden="true" />
 
-      <header className="lp-topbar">
-        <div ref={headerRef} className="lp-topbar-inner">
-          <Link to="/" onClick={registerLogoTap} className="lp-brand-link" title="GamePulse">
-            <GamePulseLogo size={38} />
-          </Link>
+      {/* Top Command Nav */}
+      <header className="lp-header">
+        <div className="lp-container lp-nav-inner">
+          <div className="flex items-center gap-3">
+            <GamePulseLogo size={32} />
+            <span className="hidden sm:inline-flex lp-store-pill lp-store-pill--live">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00ff88]" />
+              STEAM + EPIC
+            </span>
+          </div>
 
-          <nav className="lp-topbar-nav" aria-label="Primary">
-            <a href="#deals" onClick={(e) => scrollToSection(e, "#deals")} className="lp-nav-link">{t.navDeals}</a>
-            <a href="#arsenal" onClick={(e) => scrollToSection(e, "#arsenal")} className="lp-nav-link">{t.navArsenal}</a>
-            <a href="#platforms" onClick={(e) => scrollToSection(e, "#platforms")} className="lp-nav-link">{t.navPlatforms}</a>
-            <a href="#radar" onClick={(e) => scrollToSection(e, "#radar")} className="lp-nav-link">{t.navRadar}</a>
+          <nav className="lp-nav-links" aria-label="Landing sections">
+            <a href="#dual-feed" className="lp-nav-link">
+              {lang === "hi" ? "लाइव डील्स" : "Dual Feed"}
+            </a>
+            <a href="#compare" className="lp-nav-link">
+              {lang === "hi" ? "स्टोर तुलना" : "Steam vs Epic"}
+            </a>
+            <a href="#alerts" className="lp-nav-link">
+              {lang === "hi" ? "अलर्ट नियम" : "Alert Matrix"}
+            </a>
+            <a href="#intel" className="lp-nav-link">
+              {lang === "hi" ? "प्राइस इंटेल" : "Price Intel"}
+            </a>
+            <a href="#pipeline" className="lp-nav-link">
+              {lang === "hi" ? "रोडमैप" : "Pipeline"}
+            </a>
           </nav>
 
-          <div className="lp-topbar-actions">
+          <div className="flex items-center gap-2.5">
             <LanguageSwitch />
             <ThemeToggle />
-            {session ? (
-              <BlindsButton to="/dashboard" variant="primary" className="rounded-xl px-3 py-2 text-[11px] font-bold uppercase tracking-wider sm:px-4 sm:py-2.5 sm:text-xs">
-                {t.dashboardBtn}
-              </BlindsButton>
-            ) : (
-              <>
-                <Link to="/login" className="lp-signin-link">{t.signIn}</Link>
-                <BlindsButton to="/signup" variant="primary" className="rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider">
-                  {t.deployRadar}
-                </BlindsButton>
-              </>
-            )}
+            <BlindsButton as={Link} to="/overview" size="sm" variant="primary">
+              {session ? (lang === "hi" ? "डैशबोर्ड" : "Dashboard") : lang === "hi" ? "रडार खोलें" : "Enter Radar"}
+            </BlindsButton>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10">
-        {/* ASYMMETRIC GAMING HERO WITH DYNAMIC REGIONAL TOP-3 */}
-        <section className="lp-hero-split">
-          <div className="lp-hero-left">
-            <div data-hero="tag" className="lp-hud-tag font-mono-num">
-              <span className="lp-live-dot" />
-              <TypewriterText text={t.heroTag} triggerKey={lang} duration={0.5} />
+      {/* SECTION 1 — KINETIC SPLIT-REACTOR HERO */}
+      <section className="lp-hero">
+        <div className="lp-container lp-hero-grid">
+          <div className="lp-hero-copy">
+            <div className="lp-hero-stagger flex flex-wrap items-center gap-2">
+              <span className="lp-store-pill lp-store-pill--steam">STEAM PACKAGES</span>
+              <span className="lp-store-pill lp-store-pill--epic">EPIC GAMES STORE</span>
+              <span className="lp-store-pill lp-store-pill--live">6H AUTOMATED RADAR</span>
             </div>
 
-            <h1 className="font-display lp-display-title">
-              <span className="lp-mask"><span data-hero="line" className="block">{t.heroLine1}</span></span>
-              <span className="lp-mask"><span data-hero="line" className="block lp-neon-gradient">{t.heroLine2}</span></span>
-            </h1>
-
-            <p data-hero="sub" className="lp-lead">{t.heroLead}</p>
-
-            <div data-hero="cta" className="lp-hero-buttons">
-              {session ? (
-                <BlindsButton to="/dashboard" variant="primary" className="rounded-xl px-6 py-3.5 text-sm font-bold uppercase tracking-wider">
-                  {t.heroCtaAuth}
-                </BlindsButton>
+            <h1 className="lp-hero-stagger lp-hero-title mt-5">
+              {lang === "hi" ? (
+                <>
+                  हर एडिशन ट्रैक करें।{" "}
+                  <span className="lp-gradient-text">दोनों स्टोर पर जीतें।</span>
+                </>
               ) : (
                 <>
-                  <BlindsButton to="/signup" variant="primary" className="rounded-xl px-6 py-3.5 text-sm font-bold uppercase tracking-wider">
-                    {t.heroCtaGuest}
-                  </BlindsButton>
-                  <BlindsButton to="/login" variant="ghost" className="rounded-xl px-6 py-3.5 text-sm font-bold uppercase tracking-wider">
-                    {t.signIn}
-                  </BlindsButton>
+                  Track Every Edition.{" "}
+                  <span className="lp-gradient-text">Beat Every Storefront.</span>
                 </>
               )}
+            </h1>
+
+            <p className="lp-hero-stagger mt-5 max-w-xl text-base leading-relaxed text-[var(--gp-muted)] sm:text-lg">
+              {lang === "hi"
+                ? "GamePulse आपका व्यक्तिगत Steam और Epic Games प्राइस इंटेलिजेंस रडार है — सटीक क्षेत्रीय कीमतें, 4 स्वतंत्र अलर्ट नियम, ऐतिहासिक चार्ट और फ्री ड्रॉप्स एक साथ।"
+                : "Your personal Steam & Epic Games price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, compare storefronts live, and fire 4 independent alert rules."}
+            </p>
+
+            <div className="lp-hero-stagger mt-7 flex flex-wrap items-center gap-3.5">
+              <BlindsButton as={Link} to="/overview" size="lg" variant="primary">
+                {session
+                  ? lang === "hi"
+                    ? "मेरा रडार खोलें"
+                    : "Open My Radar"
+                  : lang === "hi"
+                    ? "फ्री ट्रैकिंग शुरू करें"
+                    : "Launch Dual-Store Radar"}
+              </BlindsButton>
+              <a
+                href="#dual-feed"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-5 py-3 font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--gp-text)] transition hover:border-[var(--gp-accent)]"
+              >
+                {lang === "hi" ? "लाइव फीड देखें ↓" : "Explore Live Feed ↓"}
+              </a>
             </div>
 
-            <div className="lp-hero-kpis">
-              {[
-                { val: "42+", label: t.kpiRegions },
-                { val: "6H", label: t.kpiScan },
-                { val: "3", label: t.kpiModes },
-                { val: "0%", label: t.kpiFake },
-              ].map((kpi) => (
-                <div key={kpi.label} data-hero="stat" className="lp-kpi-box">
-                  <strong className="font-mono-num">{kpi.val}</strong>
-                  <span className="font-mono-num">{kpi.label}</span>
+            <div className="lp-hero-stagger mt-8 grid grid-cols-3 gap-3 max-w-lg">
+              <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5">
+                <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
+                  Storefronts
+                </p>
+                <p className="mt-1 font-display text-xl font-extrabold text-[var(--gp-accent)]">
+                  Steam + Epic
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5">
+                <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
+                  Alert Triggers
+                </p>
+                <p className="mt-1 font-display text-xl font-extrabold text-[#c084fc]">
+                  4 Independent
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5">
+                <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
+                  Price Sweep
+                </p>
+                <p className="mt-1 font-display text-xl font-extrabold text-[#00ff88]">
+                  Every 6h
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive 3D Dual-Store Telemetry HUD */}
+          <div
+            ref={heroDeckRef}
+            onMouseMove={handleTiltMove}
+            onMouseLeave={handleTiltLeave}
+            className="lp-hero-deck"
+          >
+            <div className="lp-scanline" aria-hidden="true" />
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--gp-border)] pb-3.5">
+              <div className="flex items-center gap-1.5">
+                {[
+                  { id: "dual", label: "DUAL" },
+                  { id: "steam", label: "STEAM" },
+                  { id: "epic", label: "EPIC" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setHeroStoreTab(tab.id)}
+                    className={`lp-tab-btn ${
+                      heroStoreTab === tab.id
+                        ? tab.id === "epic"
+                          ? "lp-tab-btn--epic-active"
+                          : "lp-tab-btn--active"
+                        : ""
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                {HERO_REGIONS.map((cc) => (
+                  <button
+                    key={cc}
+                    type="button"
+                    onClick={() => setRegion(cc)}
+                    className={`rounded-lg px-2 py-1 font-mono-num text-[10px] font-bold transition ${
+                      region === cc
+                        ? "bg-[var(--gp-accent)]/20 text-[var(--gp-accent)] border border-[var(--gp-accent)]/50"
+                        : "text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                    }`}
+                  >
+                    {cc}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative z-10 mt-4 space-y-3">
+              {(heroStoreTab === "dual" || heroStoreTab === "steam") && (
+                <div className="rounded-2xl border border-[#00f0ff]/30 bg-[var(--gp-bg-elevated)]/85 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="lp-store-pill lp-store-pill--steam">STEAM · {region}</span>
+                    <span className="font-mono-num text-[10px] font-bold text-[#00ff88]">
+                      ALL-TIME LOW VERDICT
+                    </span>
+                  </div>
+                  <div className="mt-2.5 flex items-baseline justify-between gap-3">
+                    <p className="font-display truncate text-base font-bold">
+                      {localizeGameTitle(heroFeaturedSteam.title, lang)}
+                    </p>
+                    <div className="flex items-baseline gap-2 shrink-0">
+                      <span className="rounded-md bg-[#00ff88]/15 px-2 py-0.5 font-mono-num text-xs font-extrabold text-[#00ff88]">
+                        -{heroFeaturedSteam.discountPercent || 0}%
+                      </span>
+                      <span className="font-mono-num text-lg font-extrabold text-[var(--gp-accent)]">
+                        <AnimatedPrice
+                          value={Number(heroFeaturedSteam.currentPrice || 0)}
+                          currency={heroFeaturedSteam.currency || regionInfo.currency}
+                        />
+                      </span>
+                    </div>
+                  </div>
                 </div>
+              )}
+
+              {(heroStoreTab === "dual" || heroStoreTab === "epic") && (
+                <div className="rounded-2xl border border-[#a855f7]/35 bg-[var(--gp-bg-elevated)]/85 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="lp-store-pill lp-store-pill--epic">EPIC GAMES · LIVE</span>
+                    <span className="font-mono-num text-[10px] font-bold text-[#c084fc]">
+                      {epicFree.freeNow?.[0]?.title
+                        ? `FREE NOW: ${epicFree.freeNow[0].title.slice(0, 22)}`
+                        : "HLS TRAILER + OST READY"}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 flex items-baseline justify-between gap-3">
+                    <p className="font-display truncate text-base font-bold">
+                      {localizeGameTitle(heroFeaturedEpic.title, lang)}
+                    </p>
+                    <div className="flex items-baseline gap-2 shrink-0">
+                      {heroFeaturedEpic.discountPercent > 0 && (
+                        <span className="rounded-md bg-[#a855f7]/20 px-2 py-0.5 font-mono-num text-xs font-extrabold text-[#c084fc]">
+                          -{heroFeaturedEpic.discountPercent}%
+                        </span>
+                      )}
+                      <span className="font-mono-num text-lg font-extrabold text-[#c084fc]">
+                        {formatMoney(heroFeaturedEpic.currentPrice, heroFeaturedEpic.currency || "USD")}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/70 px-3.5 py-2.5 font-mono-num text-[11px] text-[var(--gp-muted)]">
+                <span>Region Currency: {localizeCurrency(regionInfo.currency, lang)}</span>
+                <span className="text-[var(--gp-accent-2)]">● Verified Feed</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2 — VELOCITY-REACTIVE DUAL-TRACK CYBER RIBBON */}
+      <section className="lp-marquee-section" aria-label="Platform capabilities ticker">
+        <div className="lp-ribbon-stack">
+          <div className="lp-ribbon-row">
+            <div ref={ribbonTopRef} className="lp-ticker-track">
+              {[...RIBBON_TOP, ...RIBBON_TOP].map((item, idx) => (
+                <span
+                  key={`rt-${idx}`}
+                  className={`lp-ticker-item ${
+                    item.tone === "steam"
+                      ? "lp-ticker-item--steam"
+                      : item.tone === "epic"
+                        ? "lp-ticker-item--epic"
+                        : ""
+                  }`}
+                >
+                  <span className="lp-ticker-dot" />
+                  {item.text}
+                </span>
               ))}
             </div>
           </div>
-
-          <div className="lp-hero-right" aria-label={`Top 3 regional deals in ${activeRegion}`}>
-            {top3Hero.map((item, idx) => (
-              <TiltCard
-                key={`hero-slot-${idx}`}
-                data-deck-card
-                maxTilt={7}
-                className={`lp-deck-card ${idx === 0 ? "lp-deck-main" : ""}`}
-              >
-                <div className="lp-deck-head">
-                  <span className={`font-mono-num ${item.discountPercent >= 50 ? "lp-badge-hot" : "lp-badge-deal"}`}>
-                    {item.discountPercent > 0 ? `-${item.discountPercent}% // ${t.topLabel} #${idx + 1}` : `${t.topLabel} #${idx + 1} // ${t.steamTag}`}
-                  </span>
-                  <span className="font-mono-num lp-region-tag">
-                    {activeRegion} · {item.currency} · {dealsSource === "live" ? t.liveTag : t.radarTag}
-                  </span>
-                </div>
-                <h2 className="font-display">
-                  <TypewriterText text={localizeGameTitle(item.title, lang)} triggerKey={`${lang}-${activeRegion}-${item.id}`} duration={0.35} />
-                </h2>
-                <p className="lp-deck-sub">{t.editionSteam} · {t.multiStoreReady}</p>
-                <div className="lp-deck-prices">
-                  <AnimatedPrice value={item.price} currency={item.currency} className="lp-price-now" />
-                  {item.originalPrice && (
-                    <span className="font-mono-num lp-price-was">
-                      <AnimatedPrice value={item.originalPrice} currency={item.currency} />
-                    </span>
-                  )}
-                </div>
-                {idx === 0 && (
-                  <div className="lp-hp-bar">
-                    <div className="lp-hp-fill" style={{ width: `${Math.max(15, item.discountPercent || 35)}%` }} />
-                  </div>
-                )}
-              </TiltCard>
-            ))}
-          </div>
-        </section>
-
-        {/* DUAL-TRACK EDGE-FADED CYBER RIBBON MARQUEE */}
-        <section
-          id="currencies"
-          className="lp-ticker-bar"
-          aria-label="Supported currencies and storefront telemetry"
-          onMouseEnter={() => {
-            marqueeTlRef.current.forEach((tl) => gsap.to(tl, { timeScale: 0.18, duration: 0.45, ease: "power2.out" }));
-          }}
-          onMouseLeave={() => {
-            marqueeTlRef.current.forEach((tl) => gsap.to(tl, { timeScale: 1, duration: 0.55, ease: "power2.out" }));
-          }}
-        >
-          <div className="lp-ticker-track lp-ticker-track--top">
-            {[0, 1].map((dup) => (
-              <div key={dup} className="lp-ticker-group" aria-hidden={dup === 1}>
-                {[...t.currencyTicker, ...t.currencyTicker].map((item, i) => (
-                  <span key={`top-${dup}-${item}-${i}`} className="font-mono-num lp-ticker-item">
-                    <span className="lp-ticker-dot" aria-hidden="true" />
-                    {item}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-          <div className="lp-ticker-track lp-ticker-track--bottom mt-2">
-            {[0, 1].map((dup) => (
-              <div key={dup} className="lp-ticker-group" aria-hidden={dup === 1}>
-                {[...TELEMETRY_TICKER, ...TELEMETRY_TICKER].map((item, i) => (
-                  <span
-                    key={`bot-${dup}-${item}-${i}`}
-                    className="font-mono-num lp-ticker-item lp-ticker-item--accent"
-                  >
-                    // {item}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* INTERACTIVE REGIONAL DEAL MATRIX WITH TYPEWRITER + COUNTER TABS */}
-        <section id="deals" className="lp-section">
-          <div className="lp-matrix-header">
-            <div>
-              <p className="font-mono-num lp-kicker">{t.matrixKicker}</p>
-              <h2 className="font-display lp-section-title">{t.matrixTitle}</h2>
-              <p className="lp-section-desc">{t.matrixDesc}</p>
-            </div>
-            <div ref={regionRailRef} className="lp-sliding-tabs" role="tablist" aria-label="Preview storefront region">
-              <span ref={regionPillRef} className="lp-tab-pill" aria-hidden="true" />
-              {matrixRegionTabs.map((tab) => (
-                <button
-                  key={tab.code}
-                  type="button"
-                  role="tab"
-                  data-region-tab={tab.code}
-                  aria-selected={activeRegion === tab.code}
-                  onClick={() => handleRegionSwitch(tab.code)}
-                  className={`font-mono-num lp-sliding-tab ${activeRegion === tab.code ? "is-active" : ""}`}
+          <div className="lp-ribbon-row">
+            <div ref={ribbonBotRef} className="lp-ticker-track">
+              {[...RIBBON_BOTTOM, ...RIBBON_BOTTOM].map((item, idx) => (
+                <span
+                  key={`rb-${idx}`}
+                  className={`lp-ticker-item ${
+                    item.tone === "steam"
+                      ? "lp-ticker-item--steam"
+                      : item.tone === "epic"
+                        ? "lp-ticker-item--epic"
+                        : ""
+                  }`}
                 >
-                  {tab.label}
+                  <span className="lp-ticker-dot" />
+                  {item.text}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3 — LIVE DUAL-STORE RADAR (STEAM + EPIC GAMES) */}
+      <section id="dual-feed" className="lp-section">
+        <div className="lp-container">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p className="lp-section-kicker">01 // LIVE DUAL-STORE FEED</p>
+              <h2 className="lp-section-title">
+                <TypewriterText
+                  text={lang === "hi" ? "स्टीम और एपिक गेम्स — लाइव डील्स" : "Steam & Epic Games, Live in One Feed."}
+                  triggerKey={lang}
+                />
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: "all", label: "STEAM + EPIC" },
+                { id: "steam", label: "STEAM ONLY" },
+                { id: "epic", label: "EPIC ONLY" },
+              ].map((sf) => (
+                <button
+                  key={sf.id}
+                  type="button"
+                  onClick={() => setStoreFilter(sf.id)}
+                  className={`lp-tab-btn ${
+                    storeFilter === sf.id
+                      ? sf.id === "epic"
+                        ? "lp-tab-btn--epic-active"
+                        : "lp-tab-btn--active"
+                      : ""
+                  }`}
+                >
+                  {sf.label}
+                </button>
+              ))}
+              <div className="h-5 w-px bg-[var(--gp-border)] mx-1 hidden sm:block" />
+              {SUPPORTED_REGIONS.slice(0, 4).map((r) => (
+                <button
+                  key={r.code}
+                  type="button"
+                  onClick={() => setRegion(r.code)}
+                  className={`lp-tab-btn ${region === r.code ? "lp-tab-btn--active" : ""}`}
+                >
+                  {r.code} · {r.currency}
                 </button>
               ))}
             </div>
           </div>
 
-          <div ref={matrixRef} className="lp-deals-grid">
-            {currentDeals.map((game, slotIdx) => (
-              <TiltCard key={`matrix-slot-${slotIdx}`} maxTilt={6} className="lp-deal-card">
-                <div className="lp-deal-top">
-                  <span className="font-mono-num lp-deal-genre">{t.steamTag} · {activeRegion}</span>
-                  <span className={`font-mono-num lp-deal-status ${game.discountPercent >= 40 ? "is-hit" : ""}`}>
-                    {game.discountPercent > 0 ? `-${game.discountPercent}% ${t.offTag}` : t.trackableTag}
-                  </span>
-                </div>
-                <h3 className="font-display">
-                  <TypewriterText text={localizeGameTitle(game.title, lang)} triggerKey={`${lang}-${activeRegion}-${game.id}`} duration={0.4} />
-                </h3>
-                <p className="lp-deal-edition">{t.editionSteam}</p>
-                <div className="lp-deal-price-row">
-                  <AnimatedPrice value={game.price} currency={game.currency} />
-                  {game.originalPrice && (
-                    <span className="font-mono-num lp-deal-orig">
-                      <AnimatedPrice value={game.originalPrice} currency={game.currency} />
-                    </span>
-                  )}
-                </div>
-                <div className="lp-deal-footer font-mono-num">
-                  <span>{t.currencyLabel}</span>
-                  <strong>{localizeCurrency(game.currency, lang)}</strong>
-                </div>
-              </TiltCard>
-            ))}
-          </div>
-        </section>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {loadingFeed
+              ? Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={`sk-${idx}`}
+                    className="h-64 animate-pulse rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/70"
+                  />
+                ))
+              : visibleFeed.map((deal) => (
+                  <TiltCard
+                    key={deal.id}
+                    className={`lp-feed-card lp-deal-card ${
+                      deal.store === "epic" ? "lp-deal-card--epic" : ""
+                    }`}
+                  >
+                    <div className="relative h-40 w-full overflow-hidden bg-black/40">
+                      {deal.coverImageUrl && (
+                        <img
+                          src={deal.coverImageUrl}
+                          alt={deal.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                        />
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                      <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                        <span
+                          className={`lp-store-pill ${
+                            deal.store === "epic" ? "lp-store-pill--epic" : "lp-store-pill--steam"
+                          }`}
+                        >
+                          {deal.store === "epic" ? "EPIC GAMES" : "STEAM"}
+                        </span>
+                        {deal.isFreeDrop && (
+                          <span className="lp-store-pill lp-store-pill--live">FREE DROP</span>
+                        )}
+                      </div>
+                      {deal.discountPercent > 0 && (
+                        <span className="absolute top-3 right-3 rounded-lg bg-[#00ff88] px-2.5 py-1 font-mono-num text-xs font-extrabold text-[#041019]">
+                          -{deal.discountPercent}%
+                        </span>
+                      )}
+                    </div>
 
-        {/* EPIC GAMES STORE INTEGRATION & LIVE FREE DROPS WITH 3D GSAP */}
-        <section id="epic" className="lp-section lp-epic-section" style={{ perspective: 1200 }}>
-          <div className="lp-epic-shell relative overflow-hidden rounded-3xl border border-cyan-400/25 bg-[var(--gp-surface)] p-6 sm:p-8">
-            <div
-              aria-hidden="true"
-              className="lp-epic-beam pointer-events-none absolute top-0 left-0 h-[2px] w-1/3 bg-gradient-to-r from-transparent via-cyan-400 to-emerald-400"
-            />
-            <div className="lp-matrix-header mb-6">
+                    <div className="flex flex-1 flex-col justify-between p-4">
+                      <div>
+                        <h3 className="font-display truncate text-base font-bold">
+                          {localizeGameTitle(deal.title, lang)}
+                        </h3>
+                        <div className="mt-2 flex items-baseline gap-2.5">
+                          <span className="font-mono-num text-lg font-extrabold text-[var(--gp-accent)]">
+                            {formatMoney(deal.currentPrice, deal.currency)}
+                          </span>
+                          {deal.originalPrice && deal.originalPrice > deal.currentPrice && (
+                            <span className="font-mono-num text-xs text-[var(--gp-muted)] line-through">
+                              {formatMoney(deal.originalPrice, deal.currency)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-[var(--gp-border)] pt-3">
+                        <a
+                          href={deal.storeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono-num text-[11px] font-bold text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                        >
+                          {deal.store === "epic" ? "Epic Store ↗" : "Steam Store ↗"}
+                        </a>
+                        <Link
+                          to="/overview"
+                          className="font-mono-num text-[11px] font-bold text-[var(--gp-accent)] hover:underline"
+                        >
+                          Track Edition →
+                        </Link>
+                      </div>
+                    </div>
+                  </TiltCard>
+                ))}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 4 — STEAM VS EPIC LIVE COMPARE & EPIC WEEKLY FREE DROPS */}
+      <section id="compare" className="lp-section">
+        <div className="lp-container grid gap-6 lg:grid-cols-2">
+          {/* Left: Live Cross-Storefront Compare */}
+          <div className="lp-compare-left lp-panel p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="font-mono-num lp-kicker text-cyan-400">
-                  {lang === "hi" ? "स्टेज 3 // एपिक गेम्स स्टोर लाइव" : "STAGE 3 // EPIC GAMES STORE LIVE"}
-                </p>
-                <h2 className="font-display lp-section-title">
-                  {lang === "hi" ? "एपिक मुफ़्त ड्रॉप्स और क्रॉस-स्टोर रडार।" : "Epic Free Drops & Cross-Store Radar."}
-                </h2>
-                <p className="lp-section-desc">
-                  {lang === "hi"
-                    ? "साप्ताहिक मुफ़्त गेम्स पकड़ें, स्टीम बनाम एपिक की कीमतों की तुलना करें, और एक साथ दोनों स्टोर ट्रैक करें।"
-                    : "Catch weekly Epic Games Store freebies, compare Steam vs. Epic side-by-side, and track both storefronts from one alert engine."}
-                </p>
+                <p className="lp-section-kicker">02 // CROSS-STOREFRONT COMPARE</p>
+                <h3 className="mt-1 font-display text-2xl font-extrabold">
+                  Steam vs. Epic Live Duel
+                </h3>
               </div>
-              <span className="font-mono-num rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-cyan-300">
-                ● STEAM + EPIC LIVE
-              </span>
+              <span className="lp-store-pill lp-store-pill--live">LIVE API</span>
             </div>
 
-            {(epicFree.currentFree.length > 0 || epicFree.upcomingFree.length > 0) && (
-              <div className="mb-6 grid gap-4 md:grid-cols-2">
-                {epicFree.currentFree.map((item) => (
-                  <TiltCard
-                    key={item.id}
-                    data-epic-card
-                    data-epic-float
-                    maxTilt={5}
-                    className="group flex items-center gap-4 rounded-2xl border border-emerald-400/35 bg-[var(--gp-bg-elevated)] p-4 transition hover:border-emerald-300"
-                  >
-                    {item.coverImageUrl ? (
-                      <img
-                        src={item.coverImageUrl}
-                        alt={item.title}
-                        className="h-16 w-28 shrink-0 rounded-xl border border-white/10 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 font-mono-num text-xs font-bold text-emerald-300">
-                        EPIC
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-300">
-                          FREE NOW · 100% OFF
-                        </span>
-                        {item.endDate && (
-                          <span className="font-mono-num text-[10px] text-[var(--gp-muted)]">
-                            Until {formatShortDate(item.endDate)}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="mt-1 truncate font-display text-base font-bold text-[var(--gp-text)]">
-                        {item.title}
-                      </h3>
-                      <a
-                        href={item.storeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-0.5 inline-flex items-center gap-1 font-mono-num text-xs font-semibold text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
-                      >
-                        Claim on Epic ↗
-                      </a>
-                    </div>
-                  </TiltCard>
-                ))}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                triggerCompare(compareInput);
+              }}
+              className="mt-4 flex gap-2"
+            >
+              <input
+                type="text"
+                value={compareInput}
+                onChange={(e) => setCompareInput(e.target.value)}
+                placeholder="Search any title (e.g. Cyberpunk 2077, Control)..."
+                className="flex-1 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)] px-3.5 py-2.5 text-sm text-[var(--gp-text)] outline-none focus:border-[var(--gp-accent)]"
+              />
+              <BlindsButton type="submit" size="sm" variant="primary">
+                Compare
+              </BlindsButton>
+            </form>
 
-                {epicFree.upcomingFree.map((item) => (
-                  <TiltCard
-                    key={item.id}
-                    data-epic-card
-                    data-epic-float
-                    maxTilt={5}
-                    className="group flex items-center gap-4 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-4 transition hover:border-cyan-400/40"
-                  >
-                    {item.coverImageUrl ? (
-                      <img
-                        src={item.coverImageUrl}
-                        alt={item.title}
-                        className="h-16 w-28 shrink-0 rounded-xl border border-white/10 object-cover opacity-85"
-                      />
-                    ) : (
-                      <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 font-mono-num text-xs font-bold text-cyan-300">
-                        EPIC
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono-num text-[10px] font-bold text-cyan-300">
-                          COMING FREE
-                        </span>
-                        {item.startDate && (
-                          <span className="font-mono-num text-[10px] text-[var(--gp-muted)]">
-                            From {formatShortDate(item.startDate)}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="mt-1 truncate font-display text-base font-bold text-[var(--gp-text)]">
-                        {item.title}
-                      </h3>
-                      <a
-                        href={item.storeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-0.5 inline-flex items-center gap-1 font-mono-num text-xs text-[var(--gp-muted)] underline underline-offset-2 hover:text-cyan-300"
-                      >
-                        Preview on Epic ↗
-                      </a>
-                    </div>
-                  </TiltCard>
-                ))}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {["Cyberpunk 2077", "Alan Wake 2", "Control", "Hogwarts Legacy"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setCompareInput(preset);
+                    triggerCompare(preset);
+                  }}
+                  className="rounded-lg border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-2.5 py-1 font-mono-num text-[10px] font-bold text-[var(--gp-muted)] hover:border-[var(--gp-accent)] hover:text-[var(--gp-text)]"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-[#00f0ff]/30 bg-[var(--gp-bg-elevated)] p-4">
+                <span className="lp-store-pill lp-store-pill--steam">STEAM · {region}</span>
+                {compareData.loading ? (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">Scanning Steam...</p>
+                ) : compareData.steam[0] ? (
+                  <div className="mt-3">
+                    <p className="font-display text-sm font-bold truncate">
+                      {compareData.steam[0].title}
+                    </p>
+                    <p className="mt-1 font-mono-num text-base font-extrabold text-[var(--gp-accent)]">
+                      {compareData.steam[0].currentPrice !== null
+                        ? formatMoney(
+                            compareData.steam[0].currentPrice,
+                            compareData.steam[0].currency || regionInfo.currency,
+                          )
+                        : "Upcoming / TBA"}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">No Steam listing found.</p>
+                )}
               </div>
-            )}
 
-            <div className="grid gap-4 md:grid-cols-3">
-              <TiltCard data-epic-card maxTilt={5} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-5">
-                <span className="font-mono-num text-[10px] font-bold tracking-widest text-cyan-400">01 // CROSS-STORE</span>
-                <h3 className="mt-2 font-display text-lg font-bold text-[var(--gp-text)]">Steam vs. Epic Compare</h3>
-                <p className="mt-1.5 text-xs leading-5 text-[var(--gp-muted)]">
-                  Compare any game side-by-side across Steam and Epic Games Store with native currencies kept strictly separate.
-                </p>
-              </TiltCard>
-              <TiltCard data-epic-card maxTilt={5} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-5">
-                <span className="font-mono-num text-[10px] font-bold tracking-widest text-emerald-400">02 // STEAM + EPIC</span>
-                <h3 className="mt-2 font-display text-lg font-bold text-[var(--gp-text)]">Multi-Store Alerts</h3>
-                <p className="mt-1.5 text-xs leading-5 text-[var(--gp-muted)]">
-                  Arm Target Price, Minimum Discount, or Early Deal alerts on Steam, Epic, or both storefronts from a single card.
-                </p>
-              </TiltCard>
-              <TiltCard data-epic-card maxTilt={5} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-5">
-                <span className="font-mono-num text-[10px] font-bold tracking-widest text-amber-300">03 // FASTEST MEDIA</span>
-                <h3 className="mt-2 font-display text-lg font-bold text-[var(--gp-text)]">Store-Routed Trailers & OST</h3>
-                <p className="mt-1.5 text-xs leading-5 text-[var(--gp-muted)]">
-                  Fetches media from whichever store you track—and races Steam + Epic feeds via Promise.any when both are armed.
-                </p>
-              </TiltCard>
+              <div className="rounded-2xl border border-[#a855f7]/35 bg-[var(--gp-bg-elevated)] p-4">
+                <span className="lp-store-pill lp-store-pill--epic">EPIC GAMES</span>
+                {compareData.loading ? (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">Scanning Epic...</p>
+                ) : compareData.epic[0] ? (
+                  <div className="mt-3">
+                    <p className="font-display text-sm font-bold truncate">
+                      {compareData.epic[0].title}
+                    </p>
+                    <p className="mt-1 font-mono-num text-base font-extrabold text-[#c084fc]">
+                      {formatMoney(
+                        compareData.epic[0].currentPrice,
+                        compareData.epic[0].currency || "USD",
+                      )}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">No Epic listing found.</p>
+                )}
+              </div>
             </div>
           </div>
-        </section>
 
-        {/* 3D BENTO TELEMETRY ARSENAL WITH TYPEWRITER TABS */}
-        <section id="arsenal" className="lp-section">
-          <div className="lp-section-head-left">
-            <p className="font-mono-num lp-kicker">{t.arsenalKicker}</p>
-            <h2 className="font-display lp-section-title">{t.arsenalTitle}</h2>
-          </div>
+          {/* Right: Epic Weekly Free Drops */}
+          <div className="lp-compare-right lp-panel p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="lp-section-kicker" style={{ color: "#c084fc" }}>
+                  03 // EPIC FREE VAULT
+                </p>
+                <h3 className="mt-1 font-display text-2xl font-extrabold">
+                  Weekly 100% OFF Drops
+                </h3>
+              </div>
+              <span className="lp-store-pill lp-store-pill--epic">EPIC STORE</span>
+            </div>
 
-          <div className="lp-bento-grid">
-            <TiltCard data-bento maxTilt={4} className="lp-bento-card lp-bento-wide overflow-hidden">
-              <div ref={loadoutScanRef} aria-hidden="true" style={{ opacity: 0 }} className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[var(--gp-accent-2)] to-transparent shadow-[0_0_18px_var(--gp-accent-2)]" />
-              <div ref={loadoutCardRef}>
-                <div ref={loadoutRailRef} className="lp-sliding-tabs mb-5" role="tablist" aria-label="Loadout modes">
-                  <span ref={loadoutPillRef} className="lp-tab-pill" aria-hidden="true" />
-                  {Object.entries(t.loadoutModes).map(([key, mode]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      data-loadout-tab={key}
-                      aria-selected={activeLoadout === key}
-                      onClick={() => handleLoadoutSwitch(key)}
-                      className={`font-mono-num lp-sliding-tab ${activeLoadout === key ? "is-active" : ""}`}
+            <div className="mt-5 space-y-3">
+              {epicFree.freeNow.length === 0 && epicFree.upcoming.length === 0 ? (
+                <p className="text-sm text-[var(--gp-muted)]">
+                  Fetching live Epic Games Store free promotions...
+                </p>
+              ) : (
+                <>
+                  {epicFree.freeNow.slice(0, 2).map((drop) => (
+                    <a
+                      key={drop.id}
+                      href={drop.storeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-3.5 rounded-2xl border border-[#00ff88]/30 bg-[var(--gp-bg-elevated)] p-3 transition hover:border-[#00ff88]"
                     >
-                      {mode.label}
+                      {drop.coverImageUrl && (
+                        <img
+                          src={drop.coverImageUrl}
+                          alt={drop.title}
+                          className="h-16 w-24 shrink-0 rounded-xl object-cover"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <span className="font-mono-num text-[10px] font-extrabold text-[#00ff88]">
+                          FREE NOW {drop.endDate ? `· ENDS ${formatShortDate(drop.endDate).toUpperCase()}` : ""}
+                        </span>
+                        <p className="mt-0.5 truncate font-display text-sm font-bold">
+                          {drop.title}
+                        </p>
+                        <p className="text-xs text-[var(--gp-muted)]">
+                          Claim on Epic Games Store ↗
+                        </p>
+                      </div>
+                    </a>
+                  ))}
+                  {epicFree.upcoming.slice(0, 1).map((drop) => (
+                    <div
+                      key={drop.id}
+                      className="flex items-center gap-3.5 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/70 p-3"
+                    >
+                      {drop.coverImageUrl && (
+                        <img
+                          src={drop.coverImageUrl}
+                          alt={drop.title}
+                          className="h-14 w-20 shrink-0 rounded-xl object-cover opacity-80"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <span className="font-mono-num text-[10px] font-bold text-[#c084fc]">
+                          UPCOMING {drop.startDate ? `· ${formatShortDate(drop.startDate).toUpperCase()}` : ""}
+                        </span>
+                        <p className="mt-0.5 truncate font-display text-sm font-bold">
+                          {drop.title}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 5 — 4-RULE ALERT MATRIX & PRICE INTELLIGENCE */}
+      <section id="alerts" className="lp-section">
+        <div className="lp-container grid gap-6 lg:grid-cols-12">
+          {/* 4-Rule Alert Matrix */}
+          <div className="lg:col-span-7 space-y-4">
+            <p className="lp-section-kicker">04 // PRECISION ALERT ENGINE</p>
+            <h2 className="lp-section-title">Four Rules. Zero Noise.</h2>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {ALERT_RULES_DATA.map((rule) => {
+                const active = rule.id === activeAlertId;
+                return (
+                  <button
+                    key={rule.id}
+                    type="button"
+                    onClick={() => setActiveAlertId(rule.id)}
+                    className={`lp-alert-bento text-left rounded-2xl border p-4 transition ${
+                      active
+                        ? "border-[var(--gp-accent)] bg-[var(--gp-accent)]/10 shadow-[0_0_24px_rgba(0,240,255,0.16)]"
+                        : "border-[var(--gp-border)] bg-[var(--gp-surface)]/85 hover:border-[var(--gp-accent)]/50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
+                        {rule.code}
+                      </span>
+                      <span className="rounded-md border border-[var(--gp-border)] px-2 py-0.5 font-mono-num text-[9px] font-bold text-[var(--gp-muted)]">
+                        {rule.badge}
+                      </span>
+                    </div>
+                    <h3 className="mt-2 font-display text-base font-bold">
+                      {lang === "hi" ? rule.titleHi : rule.title}
+                    </h3>
+                    <p className="mt-1 font-mono-num text-[11px] text-[var(--gp-muted)]">
+                      {rule.example}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lp-panel p-4">
+              <p className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-accent-2)]">
+                ACTIVE MODULE // {activeAlert.title}
+              </p>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--gp-muted)]">
+                {lang === "hi" ? activeAlert.descHi : activeAlert.desc}
+              </p>
+            </div>
+          </div>
+
+          {/* Price Intelligence Sparkline */}
+          <div id="intel" className="lg:col-span-5 lp-panel p-6 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="lp-section-kicker">05 // PRICE INTELLIGENCE</p>
+                <div className="flex gap-1">
+                  {["30D", "90D", "1Y"].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setIntelRange(r)}
+                      className={`rounded-md px-2 py-0.5 font-mono-num text-[10px] font-bold ${
+                        intelRange === r
+                          ? "bg-[var(--gp-accent)] text-[#041019]"
+                          : "text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                      }`}
+                    >
+                      {r}
                     </button>
                   ))}
                 </div>
-                <div>
-                  <span className="font-mono-num lp-stage-code">
-                    <TypewriterText text={currentLoadout.metric} triggerKey={`${lang}-${activeLoadout}`} duration={0.35} />
+              </div>
+              <h3 className="mt-1 font-display text-xl font-extrabold">
+                Historical Verdicts & Currency Isolation
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--gp-muted)]">
+                Real Steam & Epic price snapshots power All-Time Low badges, sale-frequency insights, and clean charts that never mix INR, USD, EUR, or GBP.
+              </p>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/80 p-4">
+              <div className="flex items-center justify-between font-mono-num text-[11px]">
+                <span className="font-bold text-[#00ff88]">● VERDICT: ALL-TIME LOW</span>
+                <span className="text-[var(--gp-muted)]">{intelRange} SNAPSHOTS</span>
+              </div>
+              <svg viewBox="0 0 288 86" className="mt-3 h-24 w-full overflow-visible">
+                <defs>
+                  <linearGradient id="lpSparkGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#00f0ff" />
+                    <stop offset="55%" stopColor="#00ff88" />
+                    <stop offset="100%" stopColor="#a855f7" />
+                  </linearGradient>
+                </defs>
+                <polyline
+                  className="lp-sparkline-path"
+                  fill="none"
+                  stroke="url(#lpSparkGrad)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={sparkPoints}
+                />
+                <circle cx="288" cy="18" r="5" fill="#00ff88" />
+              </svg>
+              <div className="mt-2 flex justify-between font-mono-num text-[10px] text-[var(--gp-muted)]">
+                <span>HIGHEST: ₹2,999</span>
+                <span>LOWEST: ₹999</span>
+                <span>AVG: ₹1,749</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 6 — 6H RADAR PIPELINE & 4-STOREFRONT ROADMAP */}
+      <section id="pipeline" className="lp-section">
+        <div className="lp-container space-y-10">
+          <div className="lp-radar-stage">
+            <div className="lp-radar-ring lp-radar-ring--outer" aria-hidden="true" />
+            <div className="lp-radar-ring lp-radar-ring--inner" aria-hidden="true" />
+
+            <div className="relative z-10 text-center max-w-2xl mx-auto">
+              <p className="lp-section-kicker">06 // AUTONOMOUS 6H MONITORING</p>
+              <h2 className="lp-section-title">
+                Always Watching. Never Guessing.
+              </h2>
+            </div>
+
+            <div className="relative z-10 mt-8 grid gap-4 md:grid-cols-3">
+              {PIPELINE_STAGES.map((stage) => (
+                <div
+                  key={stage.step}
+                  className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/85 p-5 backdrop-blur-md"
+                >
+                  <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
+                    {stage.step}
                   </span>
-                  <h3 className="font-display text-2xl font-bold">
-                    <TypewriterText text={currentLoadout.headline} triggerKey={`${lang}-${activeLoadout}`} duration={0.45} />
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-[var(--gp-muted)]">{currentLoadout.copy}</p>
+                  <h3 className="mt-2 font-display text-lg font-bold">{stage.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--gp-muted)]">
+                    {stage.desc}
+                  </p>
                 </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 4-Storefront Roadmap Fan-Out */}
+          <div id="roadmap">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="lp-section-kicker">07 // MULTI-STORE ARCHITECTURE</p>
+                <h2 className="lp-section-title">Built Beyond One Storefront</h2>
               </div>
-            </TiltCard>
+            </div>
 
-            <TiltCard data-bento maxTilt={5} className="lp-bento-card">
-              <span className="font-mono-num lp-stage-code">{t.antiSpamCode}</span>
-              <h3 className="font-display text-xl font-bold">{t.antiSpamTitle}</h3>
-              <p className="mt-2 text-sm leading-6 text-[var(--gp-muted)]">{t.antiSpamDesc}</p>
-            </TiltCard>
-
-            <TiltCard data-bento maxTilt={5} className="lp-bento-card">
-              <span className="font-mono-num lp-stage-code">{t.resendCode}</span>
-              <h3 className="font-display text-xl font-bold">{t.resendTitle}</h3>
-              <p className="mt-2 text-sm leading-6 text-[var(--gp-muted)]">{t.resendDesc}</p>
-            </TiltCard>
-
-            <TiltCard data-bento maxTilt={4} className="lp-bento-card lp-bento-wide">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="font-mono-num lp-stage-code mb-0">{t.capTitle}</span>
-                <span className="font-mono-num text-[11px] text-[var(--gp-accent)]">{t.capVerified}</span>
-              </div>
-              <div className="lp-cap-grid grid gap-2.5 sm:grid-cols-2 font-mono-num text-xs">
-                {t.capChips.map((chip) => (
-                  <div key={chip} className="lp-cap-chip rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-3.5 py-2.5">
-                    {chip}
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {ROADMAP_DECK.map((item) => (
+                <div key={item.store} className="lp-roadmap-card lp-panel p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`lp-store-pill ${
+                        item.tone === "steam"
+                          ? "lp-store-pill--steam"
+                          : item.tone === "epic"
+                            ? "lp-store-pill--epic"
+                            : ""
+                      }`}
+                    >
+                      {item.status}
+                    </span>
                   </div>
-                ))}
-              </div>
-            </TiltCard>
-          </div>
-        </section>
-
-        {/* PLATFORM EXPANSION ROADMAP (STEAM LIVE + XBOX / PS / EPIC READY) */}
-        <section id="platforms" className="lp-section">
-          <div className="lp-section-head-left">
-            <p className="font-mono-num lp-kicker">{t.platformsKicker}</p>
-            <h2 className="font-display lp-section-title">{t.platformsTitle}</h2>
-          </div>
-
-          <div className="lp-platforms-grid">
-            {t.platforms.map((plat) => (
-              <TiltCard key={plat.code} data-platform maxTilt={5} className={`lp-stage-card ${plat.active ? "border-[var(--gp-accent)]" : ""}`}>
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="font-mono-num lp-stage-code mb-0">{plat.code}</span>
-                  <span className={`font-mono-num text-[10px] font-bold ${plat.active ? "text-[var(--gp-accent)]" : "text-[var(--gp-muted)]"}`}>
-                    {plat.status}
-                  </span>
+                  <h3 className="mt-3 font-display text-lg font-bold">{item.store}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--gp-muted)]">
+                    {item.detail}
+                  </p>
                 </div>
-                <h3 className="font-display">{plat.name}</h3>
-                <p>{plat.desc}</p>
-              </TiltCard>
-            ))}
+              ))}
+            </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* PINNED TACTICAL RADAR */}
-        <section id="radar" className="lp-section lp-radar-pinned">
-          <div className="lp-radar-head">
-            <svg viewBox="0 0 80 80" className="lp-reticle-spin h-14 w-14" aria-hidden="true">
-              <circle cx="40" cy="40" r="34" fill="none" stroke="var(--gp-accent)" strokeWidth="2" strokeDasharray="12 8" />
-              <circle className="lp-reticle-inner" cx="40" cy="40" r="18" fill="none" stroke="var(--gp-accent-2)" strokeWidth="2" strokeDasharray="8 6" />
-              <circle cx="40" cy="6" r="3.5" fill="var(--gp-accent-3)" />
-            </svg>
-            <p className="font-mono-num lp-kicker">{t.radarKicker}</p>
-            <h2 className="font-display lp-section-title">{t.radarTitle}</h2>
+      {/* SECTION 7 — WARP-GATE FINAL CTA */}
+      <section className="lp-section pt-6">
+        <div className="lp-container">
+          <div
+            ref={ctaRef}
+            onMouseMove={handleTiltMove}
+            onMouseLeave={handleTiltLeave}
+            className="lp-cta-panel"
+          >
+            <p className="lp-section-kicker">READY FOR LAUNCH // STEAM + EPIC</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-5xl">
+              Lock your next game deal.
+            </h2>
+            <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[var(--gp-muted)] sm:text-base">
+              Track the exact Steam & Epic editions you want, preview trailers & OST themes on hover, inspect regional price history, and get notified the moment your target hits.
+            </p>
+            <div className="mt-7 flex justify-center">
+              <BlindsButton as={Link} to="/overview" size="lg" variant="primary">
+                {session ? "Open Dashboard" : "Enter Dashboard"}
+              </BlindsButton>
+            </div>
           </div>
+        </div>
+      </section>
 
-          <div className="lp-radar-track" aria-hidden="true">
-            <div className="lp-radar-beam" />
+      <footer className="lp-footer">
+        <div className="lp-container flex flex-col items-center justify-between gap-3 sm:flex-row">
+          <div className="flex items-center gap-2.5">
+            <GamePulseLogo size={24} />
+            <span>GamePulse · Steam & Epic Games Deal Intelligence</span>
           </div>
-
-          <div className="lp-stages-grid">
-            {t.radarStages.map((stage, idx) => (
-              <TiltCard key={stage.code} data-stage={idx} maxTilt={5} className="lp-stage-card">
-                <span className="font-mono-num lp-stage-code">{stage.code}</span>
-                <h3 className="font-display">{stage.title}</h3>
-                <p>{stage.detail}</p>
-              </TiltCard>
-            ))}
-          </div>
-        </section>
-
-        {/* FINAL CTA */}
-        <section className="lp-cta-wrap">
-          <TiltCard as="div" maxTilt={3} className="lp-cta-panel">
-            <p className="font-mono-num lp-kicker">{t.ctaKicker}</p>
-            <h2 className="font-display lp-cta-heading">{t.ctaTitle}</h2>
-            <p className="lp-cta-copy">{t.ctaCopy}</p>
-            <BlindsButton to={session ? "/dashboard" : "/signup"} variant="volt" className="rounded-xl px-7 py-4 text-sm font-bold uppercase tracking-wider">
-              {session ? t.ctaBtnAuth : t.ctaBtnGuest}
-            </BlindsButton>
-          </TiltCard>
-        </section>
-      </main>
-
-      <footer className="lp-arena-footer relative z-10">
-        <div className="lp-arena-footer-inner">
-          <GamePulseLogo size={32} />
-          <p className="font-mono-num text-xs text-[var(--gp-muted)]">
-            {t.madeBy}{" "}
-            <a
-              href="https://adityasharma.site"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold text-[var(--gp-accent)] underline-offset-4 hover:underline"
-            >
-              {t.authorName}
-            </a>
-            {" "}· {t.footerTagline}
-          </p>
+          <span className="font-mono-num text-[11px]">
+            Native Regional Pricing · 6h Automated Scans · Resend Alerts
+          </span>
         </div>
       </footer>
     </div>
