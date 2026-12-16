@@ -20,6 +20,17 @@ import "./LandingPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
 
+const TELEMETRY_TICKER = [
+  "STEAM + EPIC LIVE",
+  "42+ NATIVE CURRENCIES",
+  "ZERO FAKE CONVERSIONS",
+  "WEEKLY EPIC FREE DROPS",
+  "ALL-TIME LOW VERDICTS",
+  "SMALLER DEAL EARLY PINGS",
+  "STEAM VS EPIC COMPARE",
+  "6H AUTOMATED SCANS",
+];
+
 const TIMEZONE_TO_REGION = {
   "Asia/Kolkata": "IN", "Asia/Calcutta": "IN",
   "America/New_York": "US", "America/Chicago": "US", "America/Denver": "US", "America/Los_Angeles": "US",
@@ -75,6 +86,7 @@ export default function LandingPage({ session = null }) {
   const { t, lang, registerLogoTap } = useLanguage();
   const rootRef = useRef(null);
   const headerRef = useRef(null);
+  const marqueeTlRef = useRef([]);
   const matrixRef = useRef(null);
   const regionRailRef = useRef(null);
   const regionPillRef = useRef(null);
@@ -225,38 +237,95 @@ export default function LandingPage({ session = null }) {
           onLeaveBack: () => gsap.to(headerRef.current, { paddingTop: 14, paddingBottom: 14, boxShadow: "none", duration: 0.3, ease: "power2.out" }),
         });
       }
-      const heroTl = gsap.timeline({ defaults: { ease: "power4.out" } });
+      const heroTl = gsap.timeline({ defaults: { ease: "expo.out" } });
       heroTl
-        .from("[data-hero='tag']", { x: -24, autoAlpha: 0, duration: 0.5 })
-        .from("[data-hero='line']", { yPercent: 115, rotateX: -30, autoAlpha: 0, duration: 0.8, stagger: 0.1 }, "-=0.25")
-        .from("[data-hero='sub']", { y: 18, autoAlpha: 0, duration: 0.55 }, "-=0.45")
-        .from("[data-hero='cta']", { y: 16, autoAlpha: 0, duration: 0.5 }, "-=0.35")
-        .from("[data-hero='stat']", { y: 20, autoAlpha: 0, duration: 0.5, stagger: 0.08 }, "-=0.3")
+        .from("[data-hero='tag']", { x: -42, scale: 0.85, skewX: -12, autoAlpha: 0, duration: 0.55 })
+        .from("[data-hero='line']", {
+          yPercent: 130,
+          rotateX: -52,
+          skewY: 4,
+          scale: 1.12,
+          autoAlpha: 0,
+          duration: 0.9,
+          stagger: 0.12,
+          transformOrigin: "50% 100%",
+        }, "-=0.3")
+        .from("[data-hero='sub']", { y: 24, rotateX: 16, autoAlpha: 0, duration: 0.6 }, "-=0.5")
+        .from("[data-hero='cta']", { y: 20, scale: 0.88, autoAlpha: 0, duration: 0.55, ease: "back.out(1.7)" }, "-=0.4")
+        .from("[data-hero='stat']", {
+          y: 28,
+          scale: 0.78,
+          rotateX: 24,
+          autoAlpha: 0,
+          duration: 0.7,
+          stagger: 0.08,
+          ease: "elastic.out(1, 0.6)",
+        }, "-=0.35")
         .from("[data-deck-card]", {
-          x: 45, y: 32, rotateZ: 8, autoAlpha: 0, duration: 0.75, stagger: 0.12, clearProps: "opacity,visibility",
-        }, "-=0.65");
+          x: 96,
+          y: 44,
+          rotateY: 32,
+          rotateZ: 14,
+          scale: 0.78,
+          autoAlpha: 0,
+          duration: 0.85,
+          stagger: 0.13,
+          ease: "back.out(1.7)",
+          clearProps: "opacity,visibility",
+        }, "-=0.7");
 
       gsap.to("[data-deck-card]", {
-        y: "-=8", duration: 2.8, repeat: -1, yoyo: true, ease: "sine.inOut", stagger: 0.35,
+        y: "-=10",
+        rotateZ: (i) => (i % 2 === 0 ? 1.5 : -1.5),
+        duration: 2.5,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut",
+        stagger: 0.3,
       });
 
-      gsap.to(".lp-ticker-track", { xPercent: -50, duration: 28, ease: "none", repeat: -1 });
-      const skewTo = gsap.quickTo(".lp-ticker-track", "skewX", { duration: 0.35, ease: "power3.out" });
+      const tlTop = gsap.to(".lp-ticker-track--top", { xPercent: -50, duration: 24, ease: "none", repeat: -1 });
+      const tlBottom = gsap.fromTo(
+        ".lp-ticker-track--bottom",
+        { xPercent: -50 },
+        { xPercent: 0, duration: 28, ease: "none", repeat: -1 },
+      );
+      marqueeTlRef.current = [tlTop, tlBottom];
+
+      const skewTop = gsap.quickTo(".lp-ticker-track--top", "skewX", { duration: 0.3, ease: "power3.out" });
+      const skewBottom = gsap.quickTo(".lp-ticker-track--bottom", "skewX", { duration: 0.3, ease: "power3.out" });
       ScrollTrigger.create({
         trigger: root,
         start: "top top",
         end: "bottom bottom",
-        onUpdate: (self) => skewTo(Math.max(-8, Math.min(8, self.getVelocity() / -240))),
+        onUpdate: (self) => {
+          const v = Math.max(-10, Math.min(10, self.getVelocity() / -200));
+          skewTop(v);
+          skewBottom(-v);
+        },
+      });
+
+      gsap.from(".lp-deal-card", {
+        y: 56,
+        rotateY: -24,
+        rotateX: 18,
+        scale: 0.84,
+        autoAlpha: 0,
+        duration: 0.75,
+        stagger: 0.08,
+        ease: "back.out(1.6)",
+        clearProps: "transform,opacity,visibility",
+        scrollTrigger: { trigger: "#deals", start: "top 80%", once: true },
       });
 
       gsap.from("[data-epic-card]", {
-        y: 64,
-        rotateX: 24,
-        rotateY: -12,
-        scale: 0.84,
+        y: 72,
+        rotateX: 28,
+        rotateY: -16,
+        scale: 0.8,
         autoAlpha: 0,
-        duration: 0.85,
-        stagger: 0.12,
+        duration: 0.9,
+        stagger: 0.11,
         ease: "expo.out",
         clearProps: "transform,opacity,visibility",
         scrollTrigger: { trigger: ".lp-epic-section", start: "top 82%", once: true },
@@ -265,40 +334,53 @@ export default function LandingPage({ session = null }) {
       gsap.fromTo(
         ".lp-epic-beam",
         { xPercent: -100 },
-        { xPercent: 250, duration: 2.8, ease: "power2.inOut", repeat: -1, repeatDelay: 1.2 },
+        { xPercent: 320, duration: 2.3, ease: "power2.inOut", repeat: -1, repeatDelay: 0.9 },
       );
 
       gsap.to("[data-epic-float]", {
-        y: "-=6",
-        duration: 2.4,
+        y: "-=7",
+        duration: 2.2,
         repeat: -1,
         yoyo: true,
         ease: "sine.inOut",
-        stagger: 0.3,
+        stagger: 0.25,
       });
 
       gsap.from("[data-bento]", {
-        y: 48, rotateX: 18, rotateY: -12, scale: 0.86, autoAlpha: 0, duration: 0.85, stagger: 0.12, ease: "power4.out",
+        y: 64,
+        rotateX: 26,
+        rotateY: -16,
+        scale: 0.82,
+        autoAlpha: 0,
+        duration: 0.9,
+        stagger: 0.11,
+        ease: "expo.out",
         clearProps: "transform,opacity,visibility",
         scrollTrigger: { trigger: ".lp-bento-grid", start: "top 82%", once: true },
       });
 
       gsap.from(".lp-cap-chip", {
-        scale: 0.75, y: 14, autoAlpha: 0, duration: 0.45, stagger: 0.08, ease: "back.out(2)",
+        scale: 0.65,
+        y: 18,
+        rotateX: -20,
+        autoAlpha: 0,
+        duration: 0.55,
+        stagger: 0.07,
+        ease: "elastic.out(1, 0.65)",
         clearProps: "transform,opacity,visibility",
         scrollTrigger: { trigger: ".lp-cap-grid", start: "top 88%", once: true },
       });
 
       // 3D Card Deal Fan-Out on Platforms
       gsap.from("[data-platform]", {
-        y: 54,
-        scale: 0.84,
-        rotateZ: (i) => (i - 1.5) * 7,
-        rotateY: -22,
+        y: 72,
+        scale: 0.76,
+        rotateZ: (i) => (i - 1.5) * 12,
+        rotateY: -32,
         autoAlpha: 0,
-        duration: 0.8,
-        stagger: 0.12,
-        ease: "back.out(1.4)",
+        duration: 0.95,
+        stagger: 0.11,
+        ease: "elastic.out(1, 0.72)",
         clearProps: "transform,opacity,visibility",
         scrollTrigger: { trigger: ".lp-platforms-grid", start: "top 82%", once: true },
       });
@@ -306,7 +388,7 @@ export default function LandingPage({ session = null }) {
       // Final CTA 3D Warp-Gate Zoom
       gsap.fromTo(
         ".lp-cta-panel",
-        { scale: 0.82, rotateX: 18, y: 40 },
+        { scale: 0.76, rotateX: 24, y: 56 },
         {
           scale: 1,
           rotateX: 0,
@@ -319,15 +401,15 @@ export default function LandingPage({ session = null }) {
       const mm = gsap.matchMedia();
       mm.add("(min-width: 960px)", () => {
         const radarTl = gsap.timeline({
-          scrollTrigger: { trigger: ".lp-radar-pinned", start: "top 12%", end: "+=560", pin: true, scrub: 0.65 },
+          scrollTrigger: { trigger: ".lp-radar-pinned", start: "top 12%", end: "+=620", pin: true, scrub: 0.65 },
         });
         radarTl
           .to(".lp-radar-beam", { scaleX: 1, ease: "none" }, 0)
-          .to(".lp-reticle-spin", { rotation: 360, ease: "none" }, 0)
-          .to(".lp-reticle-inner", { rotation: -540, ease: "none", transformOrigin: "50% 50%" }, 0)
-          .fromTo("[data-stage='0']", { opacity: 0.3, x: -48, rotateX: 22, scale: 0.86 }, { opacity: 1, x: 0, rotateX: 0, scale: 1 }, 0)
-          .fromTo("[data-stage='1']", { opacity: 0.3, y: 42, rotateX: 22, scale: 0.86 }, { opacity: 1, y: 0, rotateX: 0, scale: 1 }, 0.33)
-          .fromTo("[data-stage='2']", { opacity: 0.3, x: 48, rotateX: 22, scale: 0.86 }, { opacity: 1, x: 0, rotateX: 0, scale: 1 }, 0.66);
+          .to(".lp-reticle-spin", { rotation: 720, ease: "none" }, 0)
+          .to(".lp-reticle-inner", { rotation: -1080, ease: "none", transformOrigin: "50% 50%" }, 0)
+          .fromTo("[data-stage='0']", { opacity: 0.25, x: -64, rotateX: 28, rotateY: -12, scale: 0.82 }, { opacity: 1, x: 0, rotateX: 0, rotateY: 0, scale: 1 }, 0)
+          .fromTo("[data-stage='1']", { opacity: 0.25, y: 56, rotateX: 28, scale: 0.82 }, { opacity: 1, y: 0, rotateX: 0, scale: 1 }, 0.33)
+          .fromTo("[data-stage='2']", { opacity: 0.25, x: 64, rotateX: 28, rotateY: 12, scale: 0.82 }, { opacity: 1, x: 0, rotateX: 0, rotateY: 0, scale: 1 }, 0.66);
       });
     }, root);
 
@@ -460,13 +542,39 @@ export default function LandingPage({ session = null }) {
           </div>
         </section>
 
-        {/* TRUE SEAMLESS INFINITE CURRENCY MARQUEE */}
-        <section id="currencies" className="lp-ticker-bar" aria-label="Supported Steam currencies">
-          <div className="lp-ticker-track">
+        {/* DUAL-TRACK COUNTER-SCROLLING CYBER MARQUEE (HOVER TIME-DILATION) */}
+        <section
+          id="currencies"
+          className="lp-ticker-bar"
+          aria-label="Supported currencies and storefront telemetry"
+          onMouseEnter={() => {
+            marqueeTlRef.current.forEach((tl) => gsap.to(tl, { timeScale: 0.2, duration: 0.45, ease: "power2.out" }));
+          }}
+          onMouseLeave={() => {
+            marqueeTlRef.current.forEach((tl) => gsap.to(tl, { timeScale: 1, duration: 0.55, ease: "power2.out" }));
+          }}
+        >
+          <div className="lp-ticker-track lp-ticker-track--top">
             {[0, 1].map((dup) => (
               <div key={dup} className="lp-ticker-group" aria-hidden={dup === 1}>
                 {[...t.currencyTicker, ...t.currencyTicker].map((item, i) => (
-                  <span key={`${dup}-${item}-${i}`} className="font-mono-num lp-ticker-pill">{item}</span>
+                  <span key={`top-${dup}-${item}-${i}`} className="font-mono-num lp-ticker-pill">
+                    {item}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="lp-ticker-track lp-ticker-track--bottom mt-2.5">
+            {[0, 1].map((dup) => (
+              <div key={dup} className="lp-ticker-group" aria-hidden={dup === 1}>
+                {[...TELEMETRY_TICKER, ...TELEMETRY_TICKER].map((item, i) => (
+                  <span
+                    key={`bot-${dup}-${item}-${i}`}
+                    className="font-mono-num lp-ticker-pill lp-ticker-pill--accent"
+                  >
+                    ⚡ {item}
+                  </span>
                 ))}
               </div>
             ))}

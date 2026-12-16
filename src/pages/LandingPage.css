@@ -394,6 +394,13 @@
   white-space: nowrap;
 }
 
+.lp-ticker-pill--accent {
+  border-color: var(--gp-accent-border);
+  background: var(--gp-accent-soft);
+  color: var(--gp-accent);
+  font-weight: 700;
+}
+
 /* Regional Matrix Section */
 .lp-section {
   max-width: 1280px;

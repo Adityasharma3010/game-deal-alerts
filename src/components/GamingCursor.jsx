@@ -143,26 +143,41 @@ export default function GamingCursor() {
         />
       </svg>
 
-      {/* Mode 2: Button / Link Tactical Target-Lock Crosshair */}
+      {/* Mode 2: Button / Link Tactical Target-Lock Crosshair (high-contrast dark casing + neon core) */}
       <svg
         ref={lockRef}
         viewBox="0 0 32 32"
-        className="fixed left-0 top-0 h-8 w-8 drop-shadow-[0_0_12px_rgba(184,255,44,0.65)]"
+        className="fixed left-0 top-0 h-8 w-8 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
       >
+        <circle cx="16" cy="16" r="11" fill="rgba(7,8,18,0.22)" />
+        <path d="M4 10 V4 H10 M22 4 H28 V10 M28 22 V28 H22 M10 28 H4 V22" fill="none" stroke="#070812" strokeWidth="4.5" strokeLinecap="round" />
+        <line x1="16" y1="7" x2="16" y2="11" stroke="#070812" strokeWidth="3.8" strokeLinecap="round" />
+        <line x1="16" y1="21" x2="16" y2="25" stroke="#070812" strokeWidth="3.8" strokeLinecap="round" />
+        <line x1="7" y1="16" x2="11" y2="16" stroke="#070812" strokeWidth="3.8" strokeLinecap="round" />
+        <line x1="21" y1="16" x2="25" y2="16" stroke="#070812" strokeWidth="3.8" strokeLinecap="round" />
+        <circle cx="16" cy="16" r="4.6" fill="#070812" />
+
         <path d="M4 10 V4 H10 M22 4 H28 V10 M28 22 V28 H22 M10 28 H4 V22" fill="none" stroke="var(--gp-accent-2)" strokeWidth="2.2" strokeLinecap="round" />
-        <circle cx="16" cy="16" r="3" fill="var(--gp-accent)" />
-        <line x1="16" y1="7" x2="16" y2="11" stroke="var(--gp-accent)" strokeWidth="1.6" strokeLinecap="round" />
-        <line x1="16" y1="21" x2="16" y2="25" stroke="var(--gp-accent)" strokeWidth="1.6" strokeLinecap="round" />
-        <line x1="7" y1="16" x2="11" y2="16" stroke="var(--gp-accent)" strokeWidth="1.6" strokeLinecap="round" />
-        <line x1="21" y1="16" x2="25" y2="16" stroke="var(--gp-accent)" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="16" cy="16" r="2.6" fill="var(--gp-accent)" />
+        <line x1="16" y1="7" x2="16" y2="11" stroke="var(--gp-accent)" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1="16" y1="21" x2="16" y2="25" stroke="var(--gp-accent)" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1="7" y1="16" x2="11" y2="16" stroke="var(--gp-accent)" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1="21" y1="16" x2="25" y2="16" stroke="var(--gp-accent)" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
 
       {/* Mode 3: Custom Gaming Typewriter I-Beam */}
       <svg
         ref={ibeamRef}
         viewBox="0 0 20 28"
-        className="fixed left-0 top-0 h-7 w-5 drop-shadow-[0_0_10px_rgba(0,240,255,0.7)]"
+        className="fixed left-0 top-0 h-7 w-5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]"
       >
+        <path
+          d="M4 3 H16 M10 3 V25 M4 25 H16"
+          fill="none"
+          stroke="#070812"
+          strokeWidth="4.4"
+          strokeLinecap="round"
+        />
         <path
           d="M4 3 H16 M10 3 V25 M4 25 H16"
           fill="none"
