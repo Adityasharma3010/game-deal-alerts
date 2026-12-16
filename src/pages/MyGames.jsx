@@ -26,7 +26,7 @@ const GAMES_PAGE_SIZE = 6;
 const mediaCache = new Map();
 const themeCache = new Map();
 
-function ThemeAudioPlayer({ src, playing, onBlocked, onPlayingChange, onError }) {
+function ThemeAudioPlayer({ src, playing, shouldLoop = true, onBlocked, onPlayingChange, onEnded, onError }) {
   const audioRef = useRef(null);
 
   useEffect(() => {
@@ -59,10 +59,11 @@ function ThemeAudioPlayer({ src, playing, onBlocked, onPlayingChange, onError })
     <audio
       ref={audioRef}
       src={src}
-      loop
+      loop={shouldLoop}
       preload="auto"
       onPlay={() => onPlayingChange?.(true)}
       onPause={() => onPlayingChange?.(false)}
+      onEnded={() => onEnded?.()}
       onError={() => {
         onPlayingChange?.(false);
         onError?.();
@@ -515,12 +516,18 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07060d]/90 via-[#07060d]/35 to-black/20 transition-opacity duration-300 group-hover:opacity-0"
         />
 
-        {/* Background 30s OST Theme Preview (plays on hover when no trailer or trailer is muted) */}
+        {/* Background OST Theme Preview (plays full preview track then advances/loops) */}
         <ThemeAudioPlayer
           src={activeOst?.previewUrl}
           playing={shouldPlayOst && !audioBlocked}
+          shouldLoop={ostTracks.length <= 1}
           onBlocked={handleAudioBlocked}
           onPlayingChange={setOstActuallyPlaying}
+          onEnded={() => {
+            if (ostTracks.length > 1) {
+              setOstTrackIdx((prev) => (prev + 1) % ostTracks.length);
+            }
+          }}
           onError={() => {
             if (ostTracks.length > 1) {
               setOstTrackIdx((prev) => (prev + 1) % ostTracks.length);
@@ -655,20 +662,49 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
               <TypewriterText text={localizeGameTitle(game.title, lang)} triggerKey={`${lang}-${game.id}`} duration={0.28} />
             </h3>
             <div className="flex shrink-0 items-center gap-2">
-              {(game.steamAppId || snapshot?.store_product?.product_url) && (
+              {game.steamAppId && (
+                <a
+                  href={`https://store.steampowered.com/app/${game.steamAppId}/`}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ color: "#cbd5e1" }}
+                  title="Open on Steam Store"
+                  className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
+                >
+                  Steam ↗
+                </a>
+              )}
+              {hasEpicRule && (
                 <a
                   href={
-                    snapshot?.store_product?.product_url ||
-                    (game.steamAppId ? `https://store.steampowered.com/app/${game.steamAppId}/` : "https://store.epicgames.com/en-US/browse")
+                    (snapshot?.store_product?.product_url?.includes("epicgames.com")
+                      ? snapshot.store_product.product_url
+                      : null) ||
+                    media?.epicUrl ||
+                    `https://store.epicgames.com/en-US/browse?q=${encodeURIComponent(game.title)}`
                   }
                   target="_blank"
                   rel="noreferrer"
                   onClick={(e) => e.stopPropagation()}
                   style={{ color: "#cbd5e1" }}
-                  title={isEpic ? "Open on Epic Games Store" : "Open on Steam Store"}
+                  title="Open on Epic Games Store"
                   className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
                 >
-                  {isEpic ? "Epic ↗" : "Steam ↗"}
+                  Epic ↗
+                </a>
+              )}
+              {!game.steamAppId && !hasEpicRule && snapshot?.store_product?.product_url && (
+                <a
+                  href={snapshot.store_product.product_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ color: "#cbd5e1" }}
+                  title="Open store page"
+                  className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
+                >
+                  Store ↗
                 </a>
               )}
               <span className="font-mono-num text-[10px] font-bold text-[var(--gp-accent)]">
