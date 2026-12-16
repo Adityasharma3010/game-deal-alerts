@@ -99,11 +99,45 @@
   color: #00ff88;
 }
 
-/* Hero Section */
+/* Hero Section — Leonida Cinema Stage */
 .lp-hero {
   position: relative;
   padding: 48px 0 64px;
   perspective: 1600px;
+  overflow: hidden;
+}
+
+.lp-hero-cinema-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(0, 240, 255, 0.28), transparent 46%),
+    radial-gradient(circle at 78% 72%, rgba(168, 85, 247, 0.32), transparent 50%);
+  transform-origin: center center;
+}
+
+.lp-watermark {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  font-family: var(--font-display, sans-serif);
+  font-size: clamp(5.5rem, 14vw, 12rem);
+  font-weight: 900;
+  line-height: 0.85;
+  letter-spacing: -0.05em;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--gp-accent) 18%, transparent);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.lp-leonida-img {
+  will-change: transform;
+  transform-origin: center center;
 }
 
 @media (min-width: 1024px) {

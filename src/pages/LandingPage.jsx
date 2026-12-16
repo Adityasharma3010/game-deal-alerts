@@ -400,7 +400,7 @@ export default function LandingPage({ session }) {
 
     const mm = gsap.matchMedia();
     const ctx = gsap.context(() => {
-      // 1. Hero Mount Kinetic Sequence + Multi-Layer Scroll Depth Separation
+      // 1. Hero Mount Kinetic Sequence + Leonida Pinned Cinema Zoom-Out
       const heroTl = gsap.timeline({ defaults: { ease: "power4.out" } });
       heroTl
         .from(".lp-hero-stagger", {
@@ -424,28 +424,56 @@ export default function LandingPage({ session }) {
           "-=0.7",
         );
 
-      gsap.to(".lp-hero-copy", {
-        y: -70,
-        opacity: 0.28,
-        ease: "none",
-        scrollTrigger: {
-          trigger: ".lp-hero",
-          start: "top top",
-          end: "bottom top",
-          scrub: 1,
-        },
+      mm.add("(min-width: 1024px)", () => {
+        const heroScrub = gsap.timeline({
+          scrollTrigger: {
+            trigger: ".lp-hero",
+            start: "top top",
+            end: "+=520",
+            pin: true,
+            scrub: 1,
+          },
+        });
+        heroScrub
+          .fromTo(".lp-hero-cinema-bg", { scale: 1.28 }, { scale: 0.96, borderRadius: "32px", ease: "none" }, 0)
+          .to(".lp-hero-copy", { y: -64, opacity: 0.3, ease: "none" }, 0)
+          .to(".lp-hero-deck", { y: -28, rotateX: -6, scale: 1.03, ease: "none" }, 0);
       });
-      gsap.to(".lp-hero-deck", {
-        y: 55,
-        rotateX: -10,
-        scale: 0.96,
-        ease: "none",
-        scrollTrigger: {
-          trigger: ".lp-hero",
-          start: "top top",
-          end: "bottom top",
-          scrub: 1,
-        },
+
+      // Leonida Watermark Numerals Parallax Scrub
+      gsap.utils.toArray(".lp-watermark").forEach((el) => {
+        gsap.fromTo(
+          el,
+          { yPercent: -22 },
+          {
+            yPercent: 22,
+            ease: "none",
+            scrollTrigger: {
+              trigger: el.parentElement,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 1,
+            },
+          },
+        );
+      });
+
+      // Leonida Inner-Image Zoom-Scrub inside Masked Frames
+      gsap.utils.toArray(".lp-leonida-img").forEach((img) => {
+        gsap.fromTo(
+          img,
+          { scale: 1.24 },
+          {
+            scale: 1,
+            ease: "none",
+            scrollTrigger: {
+              trigger: img,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 1,
+            },
+          },
+        );
       });
 
       // 2. 3D Scrubbed Kinetic Typography Planes (replaces simple marquee)
@@ -547,9 +575,8 @@ export default function LandingPage({ session }) {
 
       // 6. Alert Matrix & Price Intel SVG Draw-In
       gsap.from(".lp-alert-bento", {
-        scale: 0.92,
-        opacity: 0,
-        duration: 0.6,
+        scale: 0.94,
+        duration: 0.55,
         stagger: 0.08,
         ease: "power3.out",
         clearProps: "transform",
@@ -726,6 +753,7 @@ export default function LandingPage({ session }) {
 
       {/* SECTION 1 — KINETIC SPLIT-REACTOR HERO WITH MULTI-GAME LIVE DECK */}
       <section className="lp-hero">
+        <div className="lp-hero-cinema-bg" aria-hidden="true" />
         <div className="lp-container lp-hero-grid">
           <div className="lp-hero-copy">
             <div className="lp-hero-stagger flex flex-wrap items-center gap-2">
@@ -954,6 +982,7 @@ export default function LandingPage({ session }) {
 
       {/* SECTION 3 — PINNED ROCKSTAR-STYLE HORIZONTAL APP TOUR */}
       <section id="app-tour" ref={tourSectionRef} className="lp-tour-section">
+        <span className="lp-watermark" aria-hidden="true">01</span>
         <div className="lp-container">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -1102,6 +1131,7 @@ export default function LandingPage({ session }) {
 
       {/* SECTION 4 — LIVE DUAL-STORE RADAR (STEAM + EPIC GAMES) */}
       <section id="dual-feed" className="lp-section">
+        <span className="lp-watermark" aria-hidden="true">02</span>
         <div className="lp-container">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -1170,7 +1200,7 @@ export default function LandingPage({ session }) {
                           src={deal.coverImageUrl}
                           alt={deal.title}
                           loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                          className="lp-leonida-img h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                         />
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
@@ -1235,6 +1265,7 @@ export default function LandingPage({ session }) {
 
       {/* SECTION 5 — STEAM VS EPIC LIVE COMPARE & EPIC WEEKLY FREE DROPS */}
       <section id="compare" className="lp-section">
+        <span className="lp-watermark" aria-hidden="true">03</span>
         <div className="lp-container grid gap-6 lg:grid-cols-2">
           {/* Left: Live Cross-Storefront Compare */}
           <div className="lp-compare-left lp-panel p-6">
@@ -1410,6 +1441,7 @@ export default function LandingPage({ session }) {
 
       {/* SECTION 6 — 4-RULE ALERT MATRIX & PRICE INTELLIGENCE */}
       <section id="alerts" className="lp-section">
+        <span className="lp-watermark" aria-hidden="true">04</span>
         <div className="lp-container grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-7 space-y-4">
             <p className="lp-section-kicker">04 // PRECISION ALERT ENGINE</p>
