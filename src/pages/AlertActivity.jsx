@@ -110,8 +110,8 @@ export default function AlertActivity() {
             </p>
             <p className="mt-2 text-sm text-[var(--gp-muted)]">
               {lang === "hi"
-                ? "जब कोई स्टीम कीमत आपकी तय सीमा पर पहुंचेगी, तो वह यहां दिखाई देगी।"
-                : "When a monitored Steam price crosses your rule threshold, the dispatch appears here."}
+                ? "जब कोई स्टीम या एपिक कीमत आपकी तय सीमा पर पहुंचेगी, तो वह यहां दिखाई देगी।"
+                : "When a monitored Steam or Epic Games price crosses your rule threshold, the dispatch appears here."}
             </p>
           </TiltCard>
         ) : (
@@ -161,7 +161,9 @@ export default function AlertActivity() {
                             rel="noreferrer"
                             className="font-semibold text-[var(--gp-accent)] underline underline-offset-2 hover:brightness-110"
                           >
-                            Steam ↗
+                            {event.store_product?.store === "epic"
+                              ? "Epic ↗"
+                              : `${formatStoreName(event.store_product?.store)} ↗`}
                           </a>
                         )}
                         <span>{formatShortDateTime(event.created_at)}</span>
