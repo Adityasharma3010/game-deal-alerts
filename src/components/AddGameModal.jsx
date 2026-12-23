@@ -7,10 +7,12 @@ import {
   searchSteamGames,
   searchEpicGames,
   searchXboxGames,
+  searchPlayStationGames,
   getSteamGameDetails,
   saveTrackedGame,
   saveEpicTrackedGame,
   saveXboxTrackedGame,
+  savePlayStationTrackedGame,
   updateTrackedGameRules,
 } from "../services/games";
 
@@ -263,6 +265,19 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
             setError("No matching Xbox / Microsoft Store listings found. Try another search.");
           });
         }
+      } else if (storefront === "ps") {
+        const psData = await searchPlayStationGames(query, regionCode);
+        const rawGames = psData.games || [];
+        allStoreOffersRef.current = rawGames;
+        transitionLayout(() => {
+          setResults(groupStoreResults(rawGames));
+          if (psData.regionCode) setRegionCode(psData.regionCode);
+        });
+        if (!rawGames.length) {
+          transitionLayout(() => {
+            setError("No matching PlayStation Store listings found. Try another search.");
+          });
+        }
       } else {
         const games = await searchSteamGames(query);
 
@@ -278,7 +293,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
       }
     } catch (err) {
       transitionLayout(() => {
-        setError(err.message || `Unable to search ${storefront === "epic" ? "Epic Games Store" : storefront === "xbox" ? "Xbox Store" : "Steam"} right now.`);
+        setError(err.message || `Unable to search ${storefront === "epic" ? "Epic Games Store" : storefront === "xbox" ? "Xbox Store" : storefront === "ps" ? "PlayStation Store" : "Steam"} right now.`);
       });
     } finally {
       setLoadingSearch(false);
@@ -286,10 +301,10 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   }
 
   async function handleSelectGame(game, targetRegion = regionCode) {
-    if (storefront === "epic" || storefront === "xbox") {
-      const storePrefix = storefront === "xbox" ? "xbox" : "epic";
+    if (storefront === "epic" || storefront === "xbox" || storefront === "ps") {
+      const storePrefix = storefront === "xbox" ? "xbox" : storefront === "ps" ? "ps" : "epic";
       const fallbackCurrency =
-        storefront === "xbox" ? getRegion(regionCode)?.currency || "INR" : "USD";
+        storefront === "epic" ? "USD" : getRegion(regionCode)?.currency || "INR";
       const targetKey = baseGameTitle(game.title);
       const matchingOffers = (allStoreOffersRef.current || []).filter(
         (offer) => baseGameTitle(offer?.title) === targetKey,
@@ -466,6 +481,16 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           currency: selectedEdition.currency || getRegion(regionCode)?.currency || "INR",
           alerts: selectedAlerts,
         });
+      } else if (storefront === "ps") {
+        await savePlayStationTrackedGame({
+          title: selectedGame.title,
+          coverImageUrl: selectedGame.coverImageUrl,
+          edition: selectedEdition.label,
+          psProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl,
+          regionCode,
+          currency: selectedEdition.currency || getRegion(regionCode)?.currency || "INR",
+          alerts: selectedAlerts,
+        });
       } else {
         const trackedId = await saveTrackedGame({
           steamAppId: selectedGame.steamAppId,
@@ -538,24 +563,29 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 ? "Deploy Epic Target"
                 : storefront === "xbox"
                   ? "Deploy Xbox Target"
-                  : storefront === "both"
-                    ? "Deploy Multi-Store Target"
-                    : "Deploy Steam Target"}
+                  : storefront === "ps"
+                    ? "Deploy PlayStation Target"
+                    : storefront === "both"
+                      ? "Deploy Multi-Store Target"
+                      : "Deploy Steam Target"}
             </h2>
             <p className="mt-1 text-xs text-[var(--gp-muted)]">
               {storefront === "epic"
                 ? "Scan Epic Games Store, lock a listing, and arm alert triggers."
                 : storefront === "xbox"
                   ? "Scan Xbox / Microsoft Store with native regional pricing and arm alert triggers."
-                  : storefront === "both"
-                    ? "Track Steam edition + Epic Games Store together with unified alerts."
-                    : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
+                  : storefront === "ps"
+                    ? "Scan PlayStation Store (PS4/PS5) with native regional pricing and arm alert triggers."
+                    : storefront === "both"
+                      ? "Track Steam edition + Epic Games Store together with unified alerts."
+                      : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
             </p>
             <div className="mt-3 inline-flex flex-wrap rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1">
               {[
                 { id: "steam", label: "STEAM" },
                 { id: "epic", label: "EPIC GAMES" },
                 { id: "xbox", label: "XBOX" },
+                { id: "ps", label: "PLAYSTATION" },
                 { id: "both", label: "STEAM + EPIC" },
               ].map((tab) => (
                 <button
@@ -610,6 +640,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                     ? "Search Epic Games Store (e.g. Cyberpunk 2077)..."
                     : storefront === "xbox"
                       ? "Search Xbox Store (e.g. Grand Theft Auto VI)..."
+                      : storefront === "ps"
+                        ? "Search PlayStation Store (e.g. Cyberpunk 2077)..."
                       : "Search Steam catalog (e.g. Cyberpunk 2077)..."
                 }
                 aria-label={
@@ -617,6 +649,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                     ? "Search Epic games"
                     : storefront === "xbox"
                       ? "Search Xbox games"
+                      : storefront === "ps"
+                        ? "Search PlayStation games"
                       : "Search Steam games"
                 }
                 minLength={2}
@@ -634,6 +668,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                     ? "SCAN EPIC"
                     : storefront === "xbox"
                       ? "SCAN XBOX"
+                      : storefront === "ps"
+                        ? "SCAN PS"
                       : "SCAN STEAM"}
               </BlindsButton>
             </form>
@@ -668,6 +704,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                           ? `Epic Store · ${game.currency || "USD"} ${game.currentPrice ?? "—"}`
                           : storefront === "xbox"
                             ? `Xbox Store · ${game.currency || regionCode} ${game.currentPrice ?? "TBA"}`
+                            : storefront === "ps"
+                              ? `PlayStation · ${game.currency || regionCode} ${game.currentPrice ?? "TBA"}`
                             : `Steam app ID: ${game.steamAppId}`}
                       </span>
                     </span>
@@ -700,6 +738,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                         ? `Epic Store ID: ${selectedGame.id}`
                         : storefront === "xbox"
                           ? `Xbox Product ID: ${selectedGame.id}`
+                          : storefront === "ps"
+                            ? `PS Product ID: ${selectedGame.id}`
                           : `App ID: ${selectedGame.steamAppId}`}
                     </p>
                   </div>
@@ -735,6 +775,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                     ? "Epic Games Store listing / edition"
                     : storefront === "xbox"
                       ? "Xbox / Microsoft Store edition"
+                      : storefront === "ps"
+                        ? "PlayStation Store edition"
                       : "Steam purchase option / edition"}
                 </label>
 
@@ -747,12 +789,14 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       ? "Epic Games Store listing or edition"
                       : storefront === "xbox"
                         ? "Xbox or Microsoft Store edition"
+                        : storefront === "ps"
+                          ? "PlayStation Store edition"
                         : "Steam purchase option or edition"
                   }
                   placeholder={
                     loadingDetails
-                      ? `Verifying ${storefront === "epic" ? "Epic" : storefront === "xbox" ? "Xbox" : "Steam"} listing...`
-                      : `Select ${storefront === "epic" ? "an Epic" : storefront === "xbox" ? "an Xbox" : "a Steam"} edition`
+                      ? `Verifying ${storefront === "epic" ? "Epic" : storefront === "xbox" ? "Xbox" : storefront === "ps" ? "PlayStation" : "Steam"} listing...`
+                      : `Select ${storefront === "epic" ? "an Epic" : storefront === "xbox" ? "an Xbox" : storefront === "ps" ? "a PlayStation" : "a Steam"} edition`
                   }
                   options={editions.map((option) => ({
                     value: option.id,
@@ -768,6 +812,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                     ? "Listing and price come directly from the selected Epic Games Store offer."
                     : storefront === "xbox"
                       ? "Options come from Microsoft's Xbox Display Catalog for the selected game."
+                      : storefront === "ps"
+                        ? "Options come from PlayStation Store's regional catalog for the selected game."
                       : editions.some((option) => option.id === edition && !option.packageId)
                         ? `Upcoming or unlisted on Steam (no purchase package yet) — GamePulse will watch App ID ${selectedGame?.steamAppId} and automatically link its first listing when pricing goes live.`
                         : "Options come from the selected Steam game's purchase data. If Steam does not expose edition options, only the verified base-game listing is offered."}

@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { sendPendingAlertEmails } from "./_lib/alert-email.js";
 import { getExpectedRegionCurrency, assertRegionCurrency } from "./_lib/region-currency.js";
 import { normalizeXboxProducts } from "./xbox-search.js";
+import { searchPlayStationGames } from "./_lib/ps-store.js";
 
 const jsonHeaders = { "Cache-Control": "no-store" };
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
@@ -375,12 +376,57 @@ export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
     } catch { /* preserve other products if one Xbox check fails */ }
   }
 
+  // Monitor any active PlayStation Store tracked titles via Chihiro search API (native regional currencies).
+  const psEligible = (trackedGames || []).filter((game) =>
+    (game.alert_rules || []).some((rule) => rule.is_enabled && rule.store === "ps") &&
+    game.game?.title,
+  );
+  let psEventsCreated = 0;
+  for (const psGame of psEligible) {
+    try {
+      const regionCode = String(psGame.gmg_region_code || "IN").toUpperCase();
+      const { data: psProduct } = await supabase
+        .from("store_products")
+        .select("id, currency, is_verified, product_url")
+        .eq("store", "ps")
+        .eq("game_id", psGame.game.id)
+        .eq("region_code", regionCode)
+        .limit(1)
+        .maybeSingle();
+      if (!psProduct?.id) continue;
+
+      const productIdMatch = String(psProduct.product_url || "").match(/\/product\/([A-Z0-9_-]+)/i);
+      const targetId = productIdMatch?.[1] || "";
+      const candidates = await searchPlayStationGames(psGame.game.title, regionCode);
+      const normalized = (targetId && candidates.find((c) => c.id === targetId)) || candidates[0];
+      if (!normalized || normalized.currentPrice === null) continue;
+      if (String(psProduct.currency || "").toUpperCase() !== String(normalized.currency || "").toUpperCase()) {
+        continue;
+      }
+
+      await supabase
+        .from("store_products")
+        .update({ last_checked_at: new Date().toISOString(), is_verified: true })
+        .eq("id", psProduct.id);
+
+      const { data: psRecorded } = await supabase.rpc("process_ps_price_snapshot", {
+        p_store_product_id: psProduct.id,
+        p_price: normalized.currentPrice,
+        p_original_price: normalized.originalPrice,
+        p_discount_percent: normalized.discountPercent,
+        p_is_first_listing: !psProduct.is_verified,
+      });
+      psEventsCreated += Number(psRecorded?.eventsCreated || 0);
+    } catch { /* preserve other products if one PlayStation check fails */ }
+  }
+
   const successful = results.filter((result) => result?.ok);
   const failed = results.filter((result) => result && !result.ok);
   const eventsCreated =
     successful.reduce((sum, result) => sum + result.value.eventsCreated, 0) +
     epicEventsCreated +
-    xboxEventsCreated;
+    xboxEventsCreated +
+    psEventsCreated;
   let emailDelivery;
   try {
     emailDelivery = await sendPendingAlertEmails(supabase);

@@ -3,8 +3,8 @@ import gsap from "gsap";
 import { searchEpicGames, updateTrackedGameRules } from "../services/games";
 import { getRegion } from "../services/regions";
 
-const STORE_ORDER = ["steam", "epic", "xbox"];
-const STORE_LABELS = { steam: "Steam", epic: "Epic Games", xbox: "Xbox Store" };
+const STORE_ORDER = ["steam", "epic", "xbox", "ps"];
+const STORE_LABELS = { steam: "Steam", epic: "Epic Games", xbox: "Xbox Store", ps: "PlayStation" };
 
 function buildStoreConfig(rules, store) {
   const matching = rules.filter((rule) =>
@@ -30,7 +30,9 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
     ? "steam"
     : game.rules.some((r) => r.store === "epic")
       ? "epic"
-      : "xbox";
+      : game.rules.some((r) => r.store === "xbox")
+        ? "xbox"
+        : "ps";
   const [activeStore, setActiveStore] = useState(initialStore);
   const [configs, setConfigs] = useState(() =>
     Object.fromEntries(STORE_ORDER.map((store) => [store, buildStoreConfig(game.rules, store)])),

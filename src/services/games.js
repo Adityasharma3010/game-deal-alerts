@@ -105,6 +105,51 @@ export async function saveXboxTrackedGame({
   return data;
 }
 
+export async function searchPlayStationGames(query, regionCode = "IN") {
+  const cc = String(regionCode || "IN").trim().toUpperCase();
+  const response = await fetch(
+    `/api/xbox-search?store=ps&q=${encodeURIComponent(query.trim())}&cc=${encodeURIComponent(cc)}`,
+  );
+
+  const payload = await response.json();
+
+  if (!response.ok) {
+    throw new Error(payload.error || "PlayStation Store search failed.");
+  }
+
+  return {
+    regionCode: payload.regionCode || cc,
+    games: payload.games ?? [],
+  };
+}
+
+export async function savePlayStationTrackedGame({
+  title, coverImageUrl, edition, psProductUrl, regionCode = "IN", currency = "INR", alerts,
+}) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
+
+  const { data, error } = await supabase.rpc("track_ps_game_with_rules", {
+    p_title: title,
+    p_cover_image_url: coverImageUrl || null,
+    p_edition: edition || title,
+    p_ps_product_url: psProductUrl,
+    p_region_code: String(regionCode || "IN").toUpperCase(),
+    p_currency: String(currency || "INR").toUpperCase(),
+    p_alerts: alerts.map((alert) => ({
+      type: alert.type,
+      target_price: alert.type === "target_price" ? Number(alert.targetPrice) : null,
+      minimum_discount:
+        alert.type === "minimum_discount" || alert.type === "smaller_deal"
+          ? Number(alert.minimumDiscount)
+          : null,
+    })),
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function getSteamGameDetails(steamAppId, regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const response = await fetch(
@@ -167,7 +212,7 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore, epicPr
   const steamCurrency = getRegion(trackedGame.gmg_region_code)?.currency;
   if (!steamCurrency) throw new Error("This game's region has no configured currency. Update its region before editing price alerts.");
 
-  const stores = ["steam", "epic", "xbox"];
+  const stores = ["steam", "epic", "xbox", "ps"];
 
   if (Array.isArray(rulesByStore?.epic) && rulesByStore.epic.length > 0) {
     const { error: epicEnsureErr } = await supabase.rpc("ensure_epic_store_product", {
@@ -186,6 +231,16 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore, epicPr
       p_currency: steamCurrency,
     });
     if (xboxEnsureErr) throw xboxEnsureErr;
+  }
+
+  if (Array.isArray(rulesByStore?.ps) && rulesByStore.ps.length > 0) {
+    const { error: psEnsureErr } = await supabase.rpc("ensure_ps_store_product", {
+      p_tracked_game_id: trackedGameId,
+      p_ps_product_url: null,
+      p_region_code: trackedGame.gmg_region_code || "IN",
+      p_currency: steamCurrency,
+    });
+    if (psEnsureErr) throw psEnsureErr;
   }
 
   for (const store of stores) {

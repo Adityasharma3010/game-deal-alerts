@@ -199,10 +199,12 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
   const hasSteamRule = game.rules.some((rule) => rule.store === "steam" || rule.store === "both");
   const hasEpicRule = game.rules.some((rule) => rule.store === "epic");
   const hasXboxRule = game.rules.some((rule) => rule.store === "xbox");
+  const hasPsRule = game.rules.some((rule) => rule.store === "ps");
   const activeMediaStores = [
     hasSteamRule && game.steamAppId ? "steam" : null,
     hasEpicRule ? "epic" : null,
     hasXboxRule ? "xbox" : null,
+    hasPsRule ? "ps" : null,
   ].filter(Boolean);
   const mediaMode = activeMediaStores.length > 1 ? "multi" : activeMediaStores[0] || "steam";
   const mediaCacheKey = `${mediaMode}:${game.steamAppId || game.title}`;
@@ -275,6 +277,21 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
           )
         : Promise.reject(new Error("no-xbox-title"));
 
+    const fetchPsMedia = () =>
+      game.title
+        ? fetch(
+            `/api/xbox-search?store=ps&mode=media&title=${encodeURIComponent(game.title)}&cc=${encodeURIComponent(
+              String(game.gmgRegionCode || "IN").toUpperCase(),
+            )}${
+              epicProductUrl && epicProductUrl.includes("playstation.com")
+                ? `&url=${encodeURIComponent(epicProductUrl)}`
+                : ""
+            }`,
+          ).then((res) =>
+            res.ok ? res.json() : Promise.reject(new Error("ps-media-failed")),
+          )
+        : Promise.reject(new Error("no-ps-title"));
+
     const ensureNonEmpty = (promise) =>
       promise.then((p) =>
         p?.hlsUrl || p?.trailerUrl || p?.screenshots?.length ? p : Promise.reject(new Error("empty")),
@@ -286,12 +303,15 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
             ...(hasSteamRule && game.steamAppId ? [ensureNonEmpty(fetchSteamMedia())] : []),
             ...(hasEpicRule ? [ensureNonEmpty(fetchEpicMedia())] : []),
             ...(hasXboxRule ? [ensureNonEmpty(fetchXboxMedia())] : []),
+            ...(hasPsRule ? [ensureNonEmpty(fetchPsMedia())] : []),
           ])
         : mediaMode === "epic"
           ? fetchEpicMedia()
           : mediaMode === "xbox"
             ? fetchXboxMedia()
-            : fetchSteamMedia();
+            : mediaMode === "ps"
+              ? fetchPsMedia()
+              : fetchSteamMedia();
 
     request
       .then((payload) => {
@@ -301,7 +321,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
       })
       .catch(() => { /* fallback to static artwork */ });
     return () => { active = false; };
-  }, [hovered, media, mediaMode, mediaCacheKey, game.coverImageUrl, game.steamAppId, game.title, game.gmgRegionCode, epicProductUrl, hasSteamRule, hasEpicRule, hasXboxRule]);
+  }, [hovered, media, mediaMode, mediaCacheKey, game.coverImageUrl, game.steamAppId, game.title, game.gmgRegionCode, epicProductUrl, hasSteamRule, hasEpicRule, hasXboxRule, hasPsRule]);
 
   useEffect(() => {
     if (!hovered || !game.title || themeAudio) return undefined;
@@ -348,6 +368,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     hasSteamRule ? "STEAM" : null,
     hasEpicRule ? "EPIC" : null,
     hasXboxRule ? "XBOX" : null,
+    hasPsRule ? "PS" : null,
   ].filter(Boolean);
   const storeBadgeLabel =
     activeStores.length >= 3
@@ -750,7 +771,25 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
                   Xbox ↗
                 </a>
               )}
-              {!game.steamAppId && !hasEpicRule && !hasXboxRule && snapshot?.store_product?.product_url && (
+              {hasPsRule && (
+                <a
+                  href={
+                    (snapshot?.store_product?.product_url?.includes("playstation.com")
+                      ? snapshot.store_product.product_url
+                      : null) ||
+                    `https://store.playstation.com/en-${regionCode.toLowerCase()}/search/${encodeURIComponent(game.title)}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ color: "#cbd5e1" }}
+                  title="Open on PlayStation Store"
+                  className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
+                >
+                  PS ↗
+                </a>
+              )}
+              {!game.steamAppId && !hasEpicRule && !hasXboxRule && !hasPsRule && snapshot?.store_product?.product_url && (
                 <a
                   href={snapshot.store_product.product_url}
                   target="_blank"
@@ -911,10 +950,12 @@ export default function MyGames() {
       const hasSteam = game.rules.some((r) => r.store === "steam" || r.store === "both");
       const hasEpic = game.rules.some((r) => r.store === "epic");
       const hasXbox = game.rules.some((r) => r.store === "xbox");
-      const storeCount = (hasSteam ? 1 : 0) + (hasEpic ? 1 : 0) + (hasXbox ? 1 : 0);
+      const hasPs = game.rules.some((r) => r.store === "ps");
+      const storeCount = (hasSteam ? 1 : 0) + (hasEpic ? 1 : 0) + (hasXbox ? 1 : 0) + (hasPs ? 1 : 0);
       if (storeFilter === "steam" && !(hasSteam && storeCount === 1)) return false;
       if (storeFilter === "epic" && !(hasEpic && storeCount === 1)) return false;
       if (storeFilter === "xbox" && !(hasXbox && storeCount === 1)) return false;
+      if (storeFilter === "ps" && !(hasPs && storeCount === 1)) return false;
       if (storeFilter === "both" && storeCount < 2) return false;
 
       const isActive = formatAlertStatus(game.rules) === "Active";
@@ -1377,6 +1418,7 @@ export default function MyGames() {
                   { id: "steam", label: "STEAM" },
                   { id: "epic", label: "EPIC" },
                   { id: "xbox", label: "XBOX" },
+                  { id: "ps", label: "PS" },
                   { id: "both", label: "MULTI" },
                 ].map((opt) => (
                   <button
