@@ -156,6 +156,45 @@ export default function Overview() {
     [trackedGames],
   );
 
+  const personalStats = useMemo(() => {
+    let steamOnly = 0;
+    let epicOnly = 0;
+    let dualStore = 0;
+    let totalRules = 0;
+    const regionSet = new Set();
+
+    for (const g of trackedGames) {
+      const hasSteam = g.rules.some((r) => r.store === "steam" || r.store === "both");
+      const hasEpic = g.rules.some((r) => r.store === "epic");
+      if (hasSteam && hasEpic) dualStore += 1;
+      else if (hasEpic) epicOnly += 1;
+      else steamOnly += 1;
+      totalRules += g.rules.length;
+      regionSet.add(String(g.gmgRegionCode || "IN").toUpperCase());
+    }
+
+    const onSaleIds = new Set();
+    let bestDiscount = 0;
+    for (const row of history) {
+      const disc = Number(row.discount_percent) || 0;
+      const spId = row.store_product?.id;
+      if (disc > 0 && spId) {
+        onSaleIds.add(spId);
+        if (disc > bestDiscount) bestDiscount = disc;
+      }
+    }
+
+    return {
+      steamOnly,
+      epicOnly,
+      dualStore,
+      totalRules,
+      onSaleCount: onSaleIds.size,
+      bestDiscount,
+      regions: [...regionSet],
+    };
+  }, [trackedGames, history]);
+
   useLayoutEffect(() => {
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (prefersReducedMotion) return undefined;
@@ -312,6 +351,57 @@ export default function Overview() {
             </div>
           )}
         </TiltCard>
+      </section>
+
+      {/* PERSONAL GAMING STATS STRIP (computed from real tracked games + history) */}
+      <section aria-label="Personal gaming stats" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4">
+          <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--gp-muted)]">
+            {lang === "hi" ? "स्टोर ब्रेकडाउन" : "STORE BREAKDOWN"}
+          </p>
+          <p className="font-display mt-1.5 text-2xl font-extrabold text-[var(--gp-text)]">
+            {loading ? "…" : trackedGames.length}
+          </p>
+          <p className="mt-1 font-mono-num text-[11px] text-[var(--gp-muted)]">
+            Steam {personalStats.steamOnly} · Epic {personalStats.epicOnly} · Dual {personalStats.dualStore}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4">
+          <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--gp-muted)]">
+            {lang === "hi" ? "अलर्ट नियम" : "ALERT COVERAGE"}
+          </p>
+          <p className="font-display mt-1.5 text-2xl font-extrabold text-[var(--gp-accent)]">
+            {loading ? "…" : `${activeRulesCount}/${personalStats.totalRules}`}
+          </p>
+          <p className="mt-1 font-mono-num text-[11px] text-[var(--gp-muted)]">
+            {lang === "hi" ? "सक्रिय / कुल नियम" : "Active / total armed rules"}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4">
+          <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--gp-muted)]">
+            {lang === "hi" ? "सर्वोत्तम छूट" : "BEST RECORDED DISCOUNT"}
+          </p>
+          <p className="font-display mt-1.5 text-2xl font-extrabold text-emerald-400">
+            {loading ? "…" : personalStats.bestDiscount > 0 ? `-${personalStats.bestDiscount}%` : "0%"}
+          </p>
+          <p className="mt-1 font-mono-num text-[11px] text-[var(--gp-muted)]">
+            {personalStats.onSaleCount} {lang === "hi" ? "लिस्टिंग छूट पर" : "product(s) discounted"}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4">
+          <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--gp-muted)]">
+            {lang === "hi" ? "सक्रिय क्षेत्र" : "TRACKED REGIONS"}
+          </p>
+          <p className="font-display mt-1.5 text-2xl font-extrabold text-purple-300">
+            {loading ? "…" : personalStats.regions.length}
+          </p>
+          <p className="mt-1 truncate font-mono-num text-[11px] text-[var(--gp-muted)]">
+            {personalStats.regions.length ? personalStats.regions.join(" · ") : "IN"}
+          </p>
+        </div>
       </section>
 
       {/* FULL-WIDTH HORIZONTAL MISSION TARGET STRIPS */}
