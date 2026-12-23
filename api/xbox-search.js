@@ -196,20 +196,26 @@ async function handleXboxMedia(req, res) {
   try {
     if (!bigId) {
       const baseVariants = expandSearchVariants(title);
-      const primary = baseVariants[baseVariants.length - 1] || title;
-      const suggestUrl = new URL(XBOX_AUTOSUGGEST_URL);
-      suggestUrl.searchParams.set("market", cc);
-      suggestUrl.searchParams.set("languages", `en-${cc},en-US`);
-      suggestUrl.searchParams.set("productFamilyNames", "Games");
-      suggestUrl.searchParams.set("query", primary);
+      const romanVariants = baseVariants.filter((v) =>
+        /\b(ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)\b/i.test(v),
+      );
+      const ordered = [...new Set([title, ...romanVariants, ...baseVariants])];
+      for (const term of ordered) {
+        const suggestUrl = new URL(XBOX_AUTOSUGGEST_URL);
+        suggestUrl.searchParams.set("market", cc);
+        suggestUrl.searchParams.set("languages", `en-${cc},en-US`);
+        suggestUrl.searchParams.set("productFamilyNames", "Games");
+        suggestUrl.searchParams.set("query", term);
 
-      const suggestRes = await fetch(suggestUrl, {
-        headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
-        signal: AbortSignal.timeout(4000),
-      });
-      if (suggestRes.ok) {
-        const suggestJson = await suggestRes.json().catch(() => null);
-        bigId = suggestJson?.Results?.[0]?.Products?.[0]?.ProductId || null;
+        const suggestRes = await fetch(suggestUrl, {
+          headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+          signal: AbortSignal.timeout(4000),
+        }).catch(() => null);
+        if (suggestRes?.ok) {
+          const suggestJson = await suggestRes.json().catch(() => null);
+          bigId = suggestJson?.Results?.[0]?.Products?.[0]?.ProductId || null;
+          if (bigId) break;
+        }
       }
     }
 
