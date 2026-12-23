@@ -136,7 +136,7 @@ export default async function handler(req, res) {
     }
 
     // Fallback to CheapShark's public Epic Games Store (storeID=25, USD) feed when Epic GraphQL blocks server requests.
-    const csUrl = `${CHEAPSHARK_EPIC_URL}?storeID=25&title=${encodeURIComponent(q)}&pageSize=8`;
+    const csUrl = `${CHEAPSHARK_EPIC_URL}?storeID=25&title=${encodeURIComponent(q)}&pageSize=25`;
     const csRes = await fetch(csUrl, {
       headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
       signal: AbortSignal.timeout(8000),
@@ -145,25 +145,35 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: `Epic search unavailable (upstream ${upstream.status}).` });
     }
     const csJson = await csRes.json();
-    const games = (Array.isArray(csJson) ? csJson : []).map((deal) => {
-      const currentPrice = Number(deal.salePrice);
-      const normalPrice = Number(deal.normalPrice);
-      const originalPrice = Number.isFinite(normalPrice) && normalPrice > currentPrice ? normalPrice : null;
-      const discountPercent = Math.max(0, Math.min(100, Math.round(Number(deal.savings) || 0)));
-      return {
-        id: deal.gameID || deal.dealID,
-        store: "epic",
-        title: deal.title || "Unknown game",
-        coverImageUrl: deal.thumb || null,
-        currentPrice: Number.isFinite(currentPrice) ? currentPrice : null,
-        originalPrice,
-        discountPercent,
-        currency: "USD",
-        storeUrl: deal.dealID
-          ? `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(deal.dealID)}`
-          : `https://store.epicgames.com/en-US/browse?q=${encodeURIComponent(deal.title || q)}`,
-      };
-    }).filter((g) => g.title && g.currentPrice !== null);
+    const qLower = q.toLowerCase();
+    const games = (Array.isArray(csJson) ? csJson : [])
+      .filter((deal) => !/\b(upgrade|soundtrack|artbook|wallpaper)\b/i.test(deal?.title || ""))
+      .map((deal) => {
+        const currentPrice = Number(deal.salePrice);
+        const normalPrice = Number(deal.normalPrice);
+        const originalPrice = Number.isFinite(normalPrice) && normalPrice > currentPrice ? normalPrice : null;
+        const discountPercent = Math.max(0, Math.min(100, Math.round(Number(deal.savings) || 0)));
+        return {
+          id: deal.gameID || deal.dealID,
+          store: "epic",
+          title: deal.title || "Unknown game",
+          coverImageUrl: deal.thumb || null,
+          currentPrice: Number.isFinite(currentPrice) ? currentPrice : null,
+          originalPrice,
+          discountPercent,
+          currency: "USD",
+          storeUrl: deal.dealID
+            ? `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(deal.dealID)}`
+            : `https://store.epicgames.com/en-US/browse?q=${encodeURIComponent(deal.title || q)}`,
+        };
+      })
+      .filter((g) => g.title && g.currentPrice !== null)
+      .sort((a, b) => {
+        const aExact = a.title.toLowerCase() === qLower ? 0 : 1;
+        const bExact = b.title.toLowerCase() === qLower ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+        return a.title.length - b.title.length;
+      });
 
     res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
     return res.status(200).json({ regionCode: "US", source: "cheapshark-epic", games });

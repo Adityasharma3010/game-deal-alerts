@@ -44,8 +44,9 @@ function titlesMatchStore(steamTitle, epicTitle) {
 
 function baseGameTitle(title) {
   return String(title || "")
-    .replace(/\s*[-–—:]\s*(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|game of the year|enhanced).*$/i, "")
-    .replace(/\s+(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|enhanced)\s+edition$/i, "")
+    .replace(/\s*[-–—:]\s*(digital\s+)?(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|game of the year|enhanced|director'?s\s+cut|collector'?s|special|anniversary|legendary|launch|founders?)\b.*$/i, "")
+    .replace(/\s+(digital\s+)?(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|enhanced|director'?s\s+cut|collector'?s|special)\s+(edition|upgrade|pack|bundle)?$/i, "")
+    .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
 }
