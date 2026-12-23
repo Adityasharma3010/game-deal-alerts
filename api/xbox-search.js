@@ -100,6 +100,39 @@ export function normalizeXboxProducts(products, regionCode) {
     .filter(Boolean);
 }
 
+const ARABIC_TO_ROMAN = {
+  2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII",
+  8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII", 13: "XIII", 14: "XIV", 15: "XV",
+};
+const ROMAN_TO_ARABIC = Object.fromEntries(
+  Object.entries(ARABIC_TO_ROMAN).map(([num, rom]) => [rom.toLowerCase(), num]),
+);
+const ALIAS_MAP = [
+  [/\bgta\b/gi, "Grand Theft Auto"],
+  [/\brdr\b/gi, "Red Dead Redemption"],
+  [/\bcod\b/gi, "Call of Duty"],
+  [/\bff\b/gi, "Final Fantasy"],
+  [/\bmgs\b/gi, "Metal Gear Solid"],
+];
+
+function expandSearchVariants(raw) {
+  const variants = new Set([raw]);
+  let expanded = raw;
+  for (const [re, full] of ALIAS_MAP) {
+    if (re.test(expanded)) {
+      expanded = expanded.replace(re, full);
+      variants.add(expanded);
+    }
+  }
+  for (const term of [...variants]) {
+    const toRoman = term.replace(/\b([2-9]|1[0-5])\b/g, (m) => ARABIC_TO_ROMAN[m] || m);
+    if (toRoman !== term) variants.add(toRoman);
+    const toArabic = term.replace(/\b(ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)\b/gi, (m) => ROMAN_TO_ARABIC[m.toLowerCase()] || m);
+    if (toArabic !== term) variants.add(toArabic);
+  }
+  return [...variants].slice(0, 4);
+}
+
 export default async function handler(req, res) {
   const q = String(req.query?.q || "").trim();
   const cc = String(req.query?.cc || "IN").trim().toUpperCase();
@@ -112,16 +145,25 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Microsoft Display Catalog autosuggest returns only 1 product per query,
-    // so fan out across common edition suffixes in parallel to surface all editions (Standard, Deluxe, Ultimate, etc.).
+    // Microsoft Display Catalog autosuggest is strict on exact phrasing/Roman numerals and returns 1 product per query.
+    const baseVariants = expandSearchVariants(q);
+    // Prefer the longest expanded Roman-numeral variant when fanning out edition suffixes (Microsoft's catalog indexes full titles + Roman numerals).
+    const romanVariants = baseVariants.filter((v) =>
+      /\b(ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)\b/i.test(v),
+    );
+    const primaryBase =
+      (romanVariants.length ? romanVariants : baseVariants).sort((a, b) => b.length - a.length)[0] ||
+      q;
     const queries = [
-      q,
-      `${q} ultimate`,
-      `${q} deluxe`,
-      `${q} edition`,
-      `${q} gold`,
-      `${q} complete`,
-    ];
+      ...new Set([
+        ...baseVariants,
+        `${primaryBase} ultimate`,
+        `${primaryBase} deluxe`,
+        `${primaryBase} edition`,
+        `${primaryBase} gold`,
+        `${primaryBase} complete`,
+      ]),
+    ].slice(0, 10);
     const suggestResponses = await Promise.all(
       queries.map((term) => {
         const suggestUrl = new URL(XBOX_AUTOSUGGEST_URL);
