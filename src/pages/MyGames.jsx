@@ -783,10 +783,10 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
                   rel="noreferrer"
                   onClick={(e) => e.stopPropagation()}
                   style={{ color: "#cbd5e1" }}
-                  title="Open on PlayStation Store"
+                  title="Public price — Sony dynamic pricing may differ when signed in. Click to check your account price on PlayStation Store."
                   className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
                 >
-                  PS ↗
+                  PS Price ↗
                 </a>
               )}
               {!game.steamAppId && !hasEpicRule && !hasXboxRule && !hasPsRule && snapshot?.store_product?.product_url && (

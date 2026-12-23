@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { getPsnRequestHeaders, getPsPlusPreference } from "./psnSession";
 import { getRegion } from "./regions";
 
 export async function searchSteamGames(query) {
@@ -107,8 +108,10 @@ export async function saveXboxTrackedGame({
 
 export async function searchPlayStationGames(query, regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
+  const psPlus = getPsPlusPreference() ? "&psPlus=1" : "";
   const response = await fetch(
-    `/api/xbox-search?store=ps&q=${encodeURIComponent(query.trim())}&cc=${encodeURIComponent(cc)}`,
+    `/api/xbox-search?store=ps&q=${encodeURIComponent(query.trim())}&cc=${encodeURIComponent(cc)}${psPlus}`,
+    { headers: getPsnRequestHeaders() },
   );
 
   const payload = await response.json();
@@ -119,6 +122,7 @@ export async function searchPlayStationGames(query, regionCode = "IN") {
 
   return {
     regionCode: payload.regionCode || cc,
+    personalized: Boolean(payload.personalized),
     games: payload.games ?? [],
   };
 }

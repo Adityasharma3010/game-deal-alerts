@@ -3,10 +3,126 @@ import { getRegionCurrencyCode } from "./region-currency.js";
 const PS_CHIHIRO_URL = "https://store.playstation.com/store/api/chihiro/00_09_000/tumbler";
 const PS_GRAPHQL_URL = "https://web.np.playstation.com/api/graphql/v1/op";
 const PS_PRODUCT_HASH = "a128042177bd93dd831164103d53b73ef790d56f51dae647064cb8f9d9fc9d1a";
+const PSN_AUTH_URL = "https://ca.account.sony.com/api/authz/v3/oauth/authorize";
+const PSN_TOKEN_URL = "https://ca.account.sony.com/api/authz/v3/oauth/token";
+const PSN_CLIENT_ID = "09515159-7237-4370-9b40-3806e67c2891";
+const PSN_CLIENT_AUTH = "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MyODkxOnVjUGprYTV0bnRCMktxc1A=";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
 
 const PS_MINOR_UNIT_CURRENCIES = new Set(["USD", "GBP", "EUR", "CAD", "AUD"]);
+
+function parseDisplayPriceAmount(displayPrice) {
+  const cleaned = String(displayPrice || "").replace(/[^0-9.]/g, "");
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+}
+
+export function isValidNpsso(token) {
+  return /^[A-Za-z0-9]{32,128}$/.test(String(token || "").trim());
+}
+
+// Exchanges a user-supplied npsso cookie purely in memory for a short-lived PSN access token.
+// Neither value is ever logged or persisted on the server.
+export async function exchangeNpssoForAccessToken(npsso) {
+  const clean = String(npsso || "").trim();
+  if (!isValidNpsso(clean)) {
+    throw new Error("Invalid npsso token format.");
+  }
+
+  const authParams = new URLSearchParams({
+    access_type: "offline",
+    client_id: PSN_CLIENT_ID,
+    response_type: "code",
+    scope: "psn:mobile.v2.core psn:clientapp",
+    redirect_uri: "com.scee.psxandroid.scecompcall://redirect",
+  });
+
+  const codeRes = await fetch(`${PSN_AUTH_URL}?${authParams.toString()}`, {
+    method: "GET",
+    headers: {
+      Cookie: `npsso=${clean}`,
+      "User-Agent": UA,
+    },
+    redirect: "manual",
+    signal: AbortSignal.timeout(7000),
+  });
+
+  const location = codeRes.headers.get("location") || "";
+  const codeMatch = location.match(/[?&]code=([^&]+)/);
+  if (!codeMatch?.[1]) {
+    throw new Error("PSN session token expired or rejected by Sony.");
+  }
+
+  const tokenBody = new URLSearchParams({
+    code: decodeURIComponent(codeMatch[1]),
+    redirect_uri: "com.scee.psxandroid.scecompcall://redirect",
+    grant_type: "authorization_code",
+    token_format: "jwt",
+  });
+
+  const tokenRes = await fetch(PSN_TOKEN_URL, {
+    method: "POST",
+    headers: {
+      Authorization: PSN_CLIENT_AUTH,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": UA,
+    },
+    body: tokenBody.toString(),
+    signal: AbortSignal.timeout(7000),
+  });
+
+  if (!tokenRes.ok) {
+    throw new Error("Unable to exchange PSN session token.");
+  }
+  const tokenJson = await tokenRes.json().catch(() => null);
+  if (!tokenJson?.access_token) {
+    throw new Error("PSN did not return an access token.");
+  }
+  return tokenJson.access_token;
+}
+
+async function fetchPersonalizedProductPrice(productId, regionCode, accessToken) {
+  const ext = JSON.stringify({ persistedQuery: { version: 1, sha256Hash: PS_PRODUCT_HASH } });
+  const vars = JSON.stringify({ productId });
+  const res = await fetch(
+    `${PS_GRAPHQL_URL}?operationName=metGetProductById&variables=${encodeURIComponent(vars)}&extensions=${encodeURIComponent(ext)}`,
+    {
+      headers: {
+        "User-Agent": UA,
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+        "x-psn-store-locale-override": `en-${regionCode}`,
+      },
+      signal: AbortSignal.timeout(6000),
+    },
+  ).catch(() => null);
+
+  if (!res?.ok) return null;
+  const json = await res.json().catch(() => null);
+  const priceObj =
+    json?.data?.productRetrieve?.skus?.[0]?.price ||
+    json?.data?.productRetrieve?.webctas?.[0]?.price ||
+    null;
+  if (!priceObj) return null;
+  const discounted = parseDisplayPriceAmount(priceObj.discountedPrice);
+  const base = parseDisplayPriceAmount(priceObj.basePrice);
+  if (discounted === null && base === null) return null;
+  const currentPrice = discounted ?? base;
+  const originalPrice = base !== null && currentPrice !== null && base > currentPrice ? base : null;
+  const discountPercent =
+    originalPrice && originalPrice > 0
+      ? Math.max(0, Math.min(100, Math.round((1 - currentPrice / originalPrice) * 100)))
+      : 0;
+  return {
+    currentPrice,
+    originalPrice,
+    discountPercent,
+    currency: priceObj.currencyCode || getRegionCurrencyCode(regionCode) || "USD",
+    personalized: true,
+  };
+}
 
 function parsePsPrice(rawPrice, displayPrice, currency) {
   const numeric = Number(rawPrice);
@@ -47,7 +163,7 @@ function extractCoverImage(item) {
   return preferred?.url || null;
 }
 
-export function normalizePlayStationLinks(links, regionCode) {
+export function normalizePlayStationLinks(links, regionCode, { preferPsPlus = false } = {}) {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const currency = getRegionCurrencyCode(cc) || "USD";
   if (!Array.isArray(links)) return [];
@@ -69,7 +185,10 @@ export function normalizePlayStationLinks(links, regionCode) {
     const sku = item?.default_sku || {};
     const displayPrice = sku?.display_price || "";
     const currentPrice = parsePsPrice(sku?.price, displayPrice, currency);
-    const reward = Array.isArray(sku?.rewards) ? sku.rewards[0] : null;
+    const rewards = Array.isArray(sku?.rewards) ? sku.rewards : [];
+    const psPlusReward = rewards.find((r) => r?.isPlus);
+    const regularReward = rewards.find((r) => !r?.isPlus);
+    const reward = (preferPsPlus && psPlusReward) || regularReward || null;
     const rewardDisplay = reward?.display_price || "";
     const discounted = reward ? parsePsPrice(reward?.price, rewardDisplay, currency) : null;
     const finalPrice = discounted !== null && currentPrice !== null && discounted < currentPrice ? discounted : currentPrice;
@@ -89,6 +208,8 @@ export function normalizePlayStationLinks(links, regionCode) {
       originalPrice,
       discountPercent,
       currency,
+      isPsPlusPrice: Boolean(preferPsPlus && psPlusReward && discounted !== null && discounted < (currentPrice ?? Infinity)),
+      personalized: false,
       isModern: isModernPlatform(item?.playable_platform),
       storeUrl: `https://store.playstation.com/en-${cc.toLowerCase()}/product/${encodeURIComponent(id)}`,
     });
@@ -103,7 +224,7 @@ export function normalizePlayStationLinks(links, regionCode) {
   });
 }
 
-export async function searchPlayStationGames(query, regionCode = "IN") {
+export async function searchPlayStationGames(query, regionCode = "IN", options = {}) {
   const q = String(query || "").trim();
   const cc = String(regionCode || "IN").trim().toUpperCase();
   if (q.length < 2) return [];
@@ -117,7 +238,25 @@ export async function searchPlayStationGames(query, regionCode = "IN") {
     throw new Error(`PlayStation search returned ${res.status}`);
   }
   const json = await res.json();
-  return normalizePlayStationLinks(json?.links, cc);
+  const games = normalizePlayStationLinks(json?.links, cc, { preferPsPlus: Boolean(options.preferPsPlus) });
+
+  // Optional session-only personalized lookup using user-supplied npsso (in memory only, never persisted/logged).
+  if (options.npsso && games.length > 0) {
+    try {
+      const accessToken = await exchangeNpssoForAccessToken(options.npsso);
+      const enriched = await Promise.all(
+        games.slice(0, 6).map(async (game) => {
+          const personal = await fetchPersonalizedProductPrice(game.id, cc, accessToken);
+          return personal ? { ...game, ...personal } : game;
+        }),
+      );
+      return [...enriched, ...games.slice(6)];
+    } catch {
+      return games;
+    }
+  }
+
+  return games;
 }
 
 export async function fetchPlayStationMedia({ title, psUrl, regionCode = "IN" }) {

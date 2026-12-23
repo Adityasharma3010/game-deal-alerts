@@ -12,6 +12,7 @@ import GamePulseLogo from "../components/GamePulseLogo";
 import HudSkeleton from "../components/HudSkeleton";
 import { useLanguage } from "../context/LanguageContext";
 import { localizeCurrency, localizeGameTitle } from "../i18n/translations";
+import { getPsnRequestHeaders, getPsPlusPreference } from "../services/psnSession";
 import {
   formatAlertStatus,
   formatAlertThreshold,
@@ -79,7 +80,9 @@ export default function Overview() {
         fetch(`/api/steam-search?q=${encodeURIComponent(q)}`),
         fetch(`/api/epic-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`),
         fetch(`/api/xbox-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`),
-        fetch(`/api/xbox-search?store=ps&q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`),
+        fetch(`/api/xbox-search?store=ps&q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}${getPsPlusPreference() ? "&psPlus=1" : ""}`, {
+          headers: getPsnRequestHeaders(),
+        }),
       ]);
       const steamSearchRes = await steamRes.json().catch(() => ({}));
       const epicSearchRes = await epicRes.json().catch(() => ({}));
@@ -131,6 +134,7 @@ export default function Overview() {
         },
         ps: {
           regionCode: psSearchRes?.regionCode || userRegion,
+          personalized: Boolean(psSearchRes?.personalized),
           games: (psSearchRes?.games || []).slice(0, 3),
         },
       });
@@ -763,11 +767,30 @@ export default function Overview() {
             </div>
 
             <div className="space-y-3 rounded-2xl border border-indigo-400/30 bg-[var(--gp-bg-elevated)] p-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-indigo-300">
                   PLAYSTATION · {compareResult.ps?.regionCode || userRegion}
                 </span>
+                <span
+                  title={
+                    compareResult.ps?.personalized
+                      ? "Personalized price fetched using your tab-only PSN session."
+                      : "Logged-out public price. Sony dynamic pricing may differ when signed in."
+                  }
+                  className={`rounded-full px-1.5 py-0.5 font-mono-num text-[9px] font-bold uppercase tracking-wider ${
+                    compareResult.ps?.personalized
+                      ? "bg-emerald-400/15 text-emerald-300"
+                      : "bg-white/[0.06] text-[var(--gp-muted)]"
+                  }`}
+                >
+                  {compareResult.ps?.personalized ? "My Price" : "Public*"}
+                </span>
               </div>
+              {!compareResult.ps?.personalized && compareResult.ps?.games?.length > 0 && (
+                <p className="text-[10px] leading-4 text-[var(--gp-muted)]">
+                  *Logged-out public price. Dynamic pricing may differ on your PS account.
+                </p>
+              )}
               {compareResult.ps?.games?.length > 0 ? (
                 <div className="space-y-2">
                   {compareResult.ps.games.map((g) => (

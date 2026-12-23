@@ -1,5 +1,5 @@
 import { getRegionCurrencyCode } from "./_lib/region-currency.js";
-import { fetchPlayStationMedia, searchPlayStationGames } from "./_lib/ps-store.js";
+import { exchangeNpssoForAccessToken, fetchPlayStationMedia, searchPlayStationGames } from "./_lib/ps-store.js";
 
 const XBOX_AUTOSUGGEST_URL = "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest";
 const XBOX_CATALOG_URL = "https://displaycatalog.mp.microsoft.com/v7.0/products";
@@ -281,6 +281,22 @@ async function handleXboxMedia(req, res) {
 export default async function handler(req, res) {
   if (req.query?.store === "ps") {
     const cc = String(req.query?.cc || "IN").trim().toUpperCase();
+    const npsso = String(req.headers?.["x-psn-npsso"] || "").trim();
+    const preferPsPlus = req.query?.psPlus === "1";
+
+    if (req.query?.mode === "verify-session") {
+      res.setHeader("Cache-Control", "no-store");
+      if (!npsso) {
+        return res.status(400).json({ ok: false, error: "Missing npsso token header." });
+      }
+      try {
+        await exchangeNpssoForAccessToken(npsso);
+        return res.status(200).json({ ok: true });
+      } catch (error) {
+        return res.status(401).json({ ok: false, error: error?.message || "Invalid or expired PSN session token." });
+      }
+    }
+
     if (!/^[A-Z]{2}$/.test(cc)) {
       return res.status(400).json({ error: "Valid two-letter country code is required." });
     }
@@ -296,9 +312,19 @@ export default async function handler(req, res) {
       if (q.length < 2) {
         return res.status(400).json({ error: "Search query must be at least 2 characters." });
       }
-      const games = await searchPlayStationGames(q, cc);
-      res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
-      return res.status(200).json({ regionCode: cc, source: "ps-store", games });
+      const games = await searchPlayStationGames(q, cc, { npsso, preferPsPlus });
+      const isPersonalized = games.some((g) => g.personalized);
+      // Never cache personalized account responses at the CDN edge.
+      res.setHeader(
+        "Cache-Control",
+        npsso ? "no-store, private" : "public, s-maxage=900, stale-while-revalidate=3600",
+      );
+      return res.status(200).json({
+        regionCode: cc,
+        source: isPersonalized ? "ps-store-personal" : "ps-store",
+        personalized: isPersonalized,
+        games,
+      });
     } catch (error) {
       return res.status(502).json({ error: error?.message || "Failed to query PlayStation Store." });
     }
