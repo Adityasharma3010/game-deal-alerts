@@ -29,7 +29,7 @@
   z-index: 40;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  background: color-mix(in srgb, var(--gp-bg) 93%, transparent);
+  background: var(--gp-bg);
   border-bottom: 1px solid var(--gp-border);
 }
 
@@ -48,12 +48,12 @@
   }
 }
 
-.lp-header-store-pill {
+.lp-store-pill.lp-header-store-pill {
   display: none;
 }
 
 @media (min-width: 1280px) {
-  .lp-header-store-pill {
+  .lp-store-pill.lp-header-store-pill {
     display: inline-flex;
   }
 }
