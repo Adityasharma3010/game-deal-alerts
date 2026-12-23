@@ -72,7 +72,7 @@ export default function GamePulseLogo({
             GAME<span style={{ color: "var(--gp-accent)" }}>PULSE</span>
           </span>
           <span className="font-mono-num mt-1 whitespace-nowrap text-[0.62rem] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--gp-muted)" }}>
-            Steam Deal Radar
+            Multi-Store Deal Radar
           </span>
         </span>
       )}

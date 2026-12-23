@@ -177,15 +177,22 @@ export default function Overview() {
   const personalStats = useMemo(() => {
     let steamOnly = 0;
     let epicOnly = 0;
-    let dualStore = 0;
+    let xboxOnly = 0;
+    let psOnly = 0;
+    let multiStore = 0;
     let totalRules = 0;
     const regionSet = new Set();
 
     for (const g of trackedGames) {
       const hasSteam = g.rules.some((r) => r.store === "steam" || r.store === "both");
       const hasEpic = g.rules.some((r) => r.store === "epic");
-      if (hasSteam && hasEpic) dualStore += 1;
+      const hasXbox = g.rules.some((r) => r.store === "xbox");
+      const hasPs = g.rules.some((r) => r.store === "ps");
+      const count = (hasSteam ? 1 : 0) + (hasEpic ? 1 : 0) + (hasXbox ? 1 : 0) + (hasPs ? 1 : 0);
+      if (count >= 2) multiStore += 1;
       else if (hasEpic) epicOnly += 1;
+      else if (hasXbox) xboxOnly += 1;
+      else if (hasPs) psOnly += 1;
       else steamOnly += 1;
       totalRules += g.rules.length;
       regionSet.add(String(g.gmgRegionCode || "IN").toUpperCase());
@@ -205,7 +212,9 @@ export default function Overview() {
     return {
       steamOnly,
       epicOnly,
-      dualStore,
+      xboxOnly,
+      psOnly,
+      multiStore,
       totalRules,
       onSaleCount: onSaleIds.size,
       bestDiscount,
@@ -381,7 +390,7 @@ export default function Overview() {
             {loading ? "…" : trackedGames.length}
           </p>
           <p className="mt-1 font-mono-num text-[11px] text-[var(--gp-muted)]">
-            Steam {personalStats.steamOnly} · Epic {personalStats.epicOnly} · Dual {personalStats.dualStore}
+            Steam {personalStats.steamOnly} · Epic {personalStats.epicOnly} · Xbox {personalStats.xboxOnly} · PS {personalStats.psOnly} · Multi {personalStats.multiStore}
           </p>
         </div>
 

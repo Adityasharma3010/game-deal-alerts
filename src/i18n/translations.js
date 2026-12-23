@@ -223,7 +223,7 @@ export const TRANSLATIONS = {
     colThreshold: "Alert threshold",
     colStatus: "Status",
     myGamesHeading: "My Games",
-    myGamesSub: "Manage your tracked Steam editions and alert triggers.",
+    myGamesSub: "Manage your tracked editions and alert triggers across Steam, Epic, Xbox & PlayStation.",
     addGameBtn: "+ Add Game",
     priceHistoryKicker: "MARKET TIMELINE",
     priceHistoryHeading: "Price History",

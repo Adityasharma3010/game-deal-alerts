@@ -110,8 +110,8 @@ export default function AlertActivity() {
             </p>
             <p className="mt-2 text-sm text-[var(--gp-muted)]">
               {lang === "hi"
-                ? "जब कोई स्टीम या एपिक कीमत आपकी तय सीमा पर पहुंचेगी, तो वह यहां दिखाई देगी।"
-                : "When a monitored Steam or Epic Games price crosses your rule threshold, the dispatch appears here."}
+                ? "जब कोई स्टीम, एपिक, एक्सबॉक्स या प्लेस्टेशन कीमत आपकी तय सीमा पर पहुंचेगी, तो वह यहां दिखाई देगी।"
+                : "When a monitored Steam, Epic Games, Xbox, or PlayStation price crosses your rule threshold, the dispatch appears here."}
             </p>
           </TiltCard>
         ) : (
