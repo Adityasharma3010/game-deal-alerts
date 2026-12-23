@@ -135,18 +135,56 @@ export default async function handler(req, res) {
       }
     }
 
-    // Fallback to CheapShark's public Epic Games Store (storeID=25, USD) feed when Epic GraphQL blocks server requests.
+    // Fallback to CheapShark's public Epic Games Store (storeID=25, USD) feed + Epic Store Content API slug probe
+    // because Epic's GraphQL endpoint returns 403/404 to unauthenticated server requests.
+    const slugify = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/['’™®©:]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    const baseSlug = slugify(q);
+    const contentSlugs = [...new Set([baseSlug, `${baseSlug}-directors-cut`].filter((s) => s.length >= 2))];
+
     const csUrl = `${CHEAPSHARK_EPIC_URL}?storeID=25&title=${encodeURIComponent(q)}&pageSize=25`;
-    const csRes = await fetch(csUrl, {
-      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!csRes.ok) {
+    const [csRes, contentMatches] = await Promise.all([
+      fetch(csUrl, {
+        headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => null),
+      Promise.all(
+        contentSlugs.map((slug) =>
+          fetch(`https://store-content-ipv4.ak.epicgames.com/api/en-US/content/products/${encodeURIComponent(slug)}`, {
+            headers: { "User-Agent": "Mozilla/5.0" },
+            signal: AbortSignal.timeout(3500),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json) => {
+              const name = String(json?.productName || json?._title || "").trim();
+              if (!name) return null;
+              return {
+                id: `epic-slug-${slug}`,
+                store: "epic",
+                title: name,
+                coverImageUrl: null,
+                currentPrice: null,
+                originalPrice: null,
+                discountPercent: 0,
+                currency: "USD",
+                storeUrl: `https://store.epicgames.com/en-US/p/${slug}`,
+              };
+            })
+            .catch(() => null),
+        ),
+      ),
+    ]);
+
+    if (!csRes?.ok && !contentMatches.some(Boolean)) {
       return res.status(502).json({ error: `Epic search unavailable (upstream ${upstream.status}).` });
     }
-    const csJson = await csRes.json();
+    const csJson = csRes?.ok ? await csRes.json() : [];
     const qLower = q.toLowerCase();
-    const games = (Array.isArray(csJson) ? csJson : [])
+    const csGames = (Array.isArray(csJson) ? csJson : [])
       .filter((deal) => !/\b(upgrade|soundtrack|artbook|wallpaper)\b/i.test(deal?.title || ""))
       .map((deal) => {
         const currentPrice = Number(deal.salePrice);
@@ -167,13 +205,19 @@ export default async function handler(req, res) {
             : `https://store.epicgames.com/en-US/browse?q=${encodeURIComponent(deal.title || q)}`,
         };
       })
-      .filter((g) => g.title && g.currentPrice !== null)
-      .sort((a, b) => {
-        const aExact = a.title.toLowerCase() === qLower ? 0 : 1;
-        const bExact = b.title.toLowerCase() === qLower ? 0 : 1;
-        if (aExact !== bExact) return aExact - bExact;
-        return a.title.length - b.title.length;
-      });
+      .filter((g) => g.title && g.currentPrice !== null);
+
+    const existingTitles = new Set(csGames.map((g) => g.title.toLowerCase()));
+    const extraContentGames = contentMatches
+      .filter(Boolean)
+      .filter((g) => !existingTitles.has(g.title.toLowerCase()));
+
+    const games = [...extraContentGames, ...csGames].sort((a, b) => {
+      const aExact = a.title.toLowerCase() === qLower ? 0 : 1;
+      const bExact = b.title.toLowerCase() === qLower ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+      return a.title.length - b.title.length;
+    });
 
     res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
     return res.status(200).json({ regionCode: "US", source: "cheapshark-epic", games });
