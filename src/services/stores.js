@@ -56,6 +56,7 @@ export function formatMoney(value, currency = "INR") {
 export function formatStoreName(store) {
   if (store === "steam") return "Steam";
   if (store === "epic") return "Epic Games";
+  if (store === "xbox") return "Xbox Store";
   if (store === "gmg") return "Steam";
   return store || "Unknown store";
 }

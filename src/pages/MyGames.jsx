@@ -197,6 +197,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
   const [audioBlocked, setAudioBlocked] = useState(false);
   const hasSteamRule = game.rules.some((rule) => rule.store === "steam" || rule.store === "both");
   const hasEpicRule = game.rules.some((rule) => rule.store === "epic");
+  const hasXboxRule = game.rules.some((rule) => rule.store === "xbox");
   const mediaMode = hasSteamRule && hasEpicRule ? "both" : hasEpicRule ? "epic" : "steam";
   const mediaCacheKey = `${mediaMode}:${game.steamAppId || game.title}`;
 
@@ -318,8 +319,17 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     return [...byType.values()];
   })();
   const regionCode = String(game.gmgRegionCode || "IN").toUpperCase();
-  const isEpic = hasEpicRule && !hasSteamRule;
-  const storeBadgeLabel = hasSteamRule && hasEpicRule ? "STEAM + EPIC" : isEpic ? "EPIC" : "STEAM";
+  const activeStores = [
+    hasSteamRule ? "STEAM" : null,
+    hasEpicRule ? "EPIC" : null,
+    hasXboxRule ? "XBOX" : null,
+  ].filter(Boolean);
+  const storeBadgeLabel =
+    activeStores.length >= 3
+      ? "MULTI-STORE"
+      : activeStores.length > 0
+        ? activeStores.join(" + ")
+        : "STEAM";
   const isActive = formatAlertStatus(game.rules) === "Active";
   const price = (value, currency = "INR") =>
     new Intl.NumberFormat("en-IN", {
@@ -695,7 +705,25 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
                   Epic ↗
                 </a>
               )}
-              {!game.steamAppId && !hasEpicRule && snapshot?.store_product?.product_url && (
+              {hasXboxRule && (
+                <a
+                  href={
+                    (snapshot?.store_product?.product_url?.includes("xbox.com")
+                      ? snapshot.store_product.product_url
+                      : null) ||
+                    `https://www.xbox.com/en-${regionCode.toLowerCase()}/search?q=${encodeURIComponent(game.title)}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ color: "#cbd5e1" }}
+                  title="Open on Xbox / Microsoft Store"
+                  className="font-mono-num text-[10px] font-semibold underline decoration-white/25 underline-offset-2 transition hover:text-white"
+                >
+                  Xbox ↗
+                </a>
+              )}
+              {!game.steamAppId && !hasEpicRule && !hasXboxRule && snapshot?.store_product?.product_url && (
                 <a
                   href={snapshot.store_product.product_url}
                   target="_blank"
@@ -855,9 +883,12 @@ export default function MyGames() {
       }
       const hasSteam = game.rules.some((r) => r.store === "steam" || r.store === "both");
       const hasEpic = game.rules.some((r) => r.store === "epic");
-      if (storeFilter === "steam" && !(hasSteam && !hasEpic)) return false;
-      if (storeFilter === "epic" && !(hasEpic && !hasSteam)) return false;
-      if (storeFilter === "both" && !(hasSteam && hasEpic)) return false;
+      const hasXbox = game.rules.some((r) => r.store === "xbox");
+      const storeCount = (hasSteam ? 1 : 0) + (hasEpic ? 1 : 0) + (hasXbox ? 1 : 0);
+      if (storeFilter === "steam" && !(hasSteam && storeCount === 1)) return false;
+      if (storeFilter === "epic" && !(hasEpic && storeCount === 1)) return false;
+      if (storeFilter === "xbox" && !(hasXbox && storeCount === 1)) return false;
+      if (storeFilter === "both" && storeCount < 2) return false;
 
       const isActive = formatAlertStatus(game.rules) === "Active";
       if (statusFilter === "active" && !isActive) return false;
@@ -1318,7 +1349,8 @@ export default function MyGames() {
                   { id: "all", label: "ALL" },
                   { id: "steam", label: "STEAM" },
                   { id: "epic", label: "EPIC" },
-                  { id: "both", label: "DUAL" },
+                  { id: "xbox", label: "XBOX" },
+                  { id: "both", label: "MULTI" },
                 ].map((opt) => (
                   <button
                     key={opt.id}
