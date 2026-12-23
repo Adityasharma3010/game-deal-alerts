@@ -168,13 +168,34 @@ export default function LandingPage({ session }) {
   const tourSectionRef = useRef(null);
   const tourTrackRef = useRef(null);
   const ctaRef = useRef(null);
+  const userSelectedRegionRef = useRef(false);
 
-  const [detectedRegion] = useState(detectDefaultRegion);
+  const [detectedRegion, setDetectedRegion] = useState(detectDefaultRegion);
   const [region, setRegion] = useState(detectedRegion);
   const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic
   const [heroStoreTab, setHeroStoreTab] = useState("dual"); // dual | steam | epic
   const [activeAlertId, setActiveAlertId] = useState("target");
   const [intelRange, setIntelRange] = useState("90D");
+
+  const selectRegion = useCallback((cc) => {
+    userSelectedRegionRef.current = true;
+    setRegion(cc);
+  }, []);
+
+  // Refine auto-detected region via Vercel IP header so VPN switches update region on live site
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/region", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const code = String(data?.regionCode || "").toUpperCase();
+        if (!code || !HERO_REGIONS.includes(code) || userSelectedRegionRef.current) return;
+        setDetectedRegion(code);
+        setRegion(code);
+      })
+      .catch(() => { /* keep browser timezone fallback */ });
+    return () => controller.abort();
+  }, []);
 
   // Live Steam + Epic data
   const [steamDeals, setSteamDeals] = useState([]);
@@ -871,7 +892,7 @@ export default function LandingPage({ session }) {
                   <button
                     key={cc}
                     type="button"
-                    onClick={() => setRegion(cc)}
+                    onClick={() => selectRegion(cc)}
                     className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition ${
                       region === cc
                         ? "bg-[var(--gp-accent)]/20 text-[var(--gp-accent)] border border-[var(--gp-accent)]/50"
@@ -1179,7 +1200,7 @@ export default function LandingPage({ session }) {
                 <button
                   key={r.code}
                   type="button"
-                  onClick={() => setRegion(r.code)}
+                  onClick={() => selectRegion(r.code)}
                   className={`lp-tab-btn ${region === r.code ? "lp-tab-btn--active" : ""}`}
                 >
                   {r.code} · {r.currency}
