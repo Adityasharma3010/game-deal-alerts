@@ -3,8 +3,8 @@ import gsap from "gsap";
 import { searchEpicGames, updateTrackedGameRules } from "../services/games";
 import { getRegion } from "../services/regions";
 
-const STORE_ORDER = ["steam", "epic"];
-const STORE_LABELS = { steam: "Steam", epic: "Epic Games" };
+const STORE_ORDER = ["steam", "epic", "xbox"];
+const STORE_LABELS = { steam: "Steam", epic: "Epic Games", xbox: "Xbox Store" };
 
 function buildStoreConfig(rules, store) {
   const matching = rules.filter((rule) =>
@@ -26,7 +26,11 @@ export default function EditGameAlertsModal({ game, onClose, onSaved }) {
   const selectedStores = useMemo(() => STORE_ORDER, []);
   const region = getRegion(game.gmgRegionCode || "IN");
   const steamCurrency = region?.currency || game.rules.find((rule) => rule.store !== "epic" && rule.currency)?.currency || "INR";
-  const initialStore = game.rules.some((r) => r.store === "steam" || r.store === "both") ? "steam" : "epic";
+  const initialStore = game.rules.some((r) => r.store === "steam" || r.store === "both")
+    ? "steam"
+    : game.rules.some((r) => r.store === "epic")
+      ? "epic"
+      : "xbox";
   const [activeStore, setActiveStore] = useState(initialStore);
   const [configs, setConfigs] = useState(() =>
     Object.fromEntries(STORE_ORDER.map((store) => [store, buildStoreConfig(game.rules, store)])),
