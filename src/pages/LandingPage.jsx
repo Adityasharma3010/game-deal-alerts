@@ -104,9 +104,9 @@ const ROADMAP_DECK = [
   },
   {
     store: "PlayStation Store",
-    status: "PLANNED",
-    tone: "neutral",
-    detail: "Console wishlist & cross-platform deal comparison on the unified GamePulse radar.",
+    status: "LIVE",
+    tone: "ps",
+    detail: "PS4/PS5 catalog, native regional pricing, direct MP4 trailers, PS Plus toggle & zero-storage tab-only PSN pricing.",
   },
 ];
 
@@ -208,7 +208,7 @@ export default function LandingPage({ session }) {
   // Interactive Steam vs Epic vs Xbox Compare
   const [compareQuery, setCompareQuery] = useState("Cyberpunk 2077");
   const [compareInput, setCompareInput] = useState("Cyberpunk 2077");
-  const [compareData, setCompareData] = useState({ steam: [], epic: [], xbox: [], loading: true });
+  const [compareData, setCompareData] = useState({ steam: [], epic: [], xbox: [], ps: [], loading: true });
 
   const regionInfo = useMemo(() => getRegion(region), [region]);
 
@@ -367,12 +367,18 @@ export default function LandingPage({ session }) {
       })
         .then((r) => (r.ok ? r.json() : { games: [] }))
         .catch(() => ({ games: [] })),
-    ]).then(([steamList, epicRes, xboxRes]) => {
+      fetch(`/api/xbox-search?store=ps&q=${encodeURIComponent(clean)}&cc=${encodeURIComponent(region)}`, {
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? r.json() : { games: [] }))
+        .catch(() => ({ games: [] })),
+    ]).then(([steamList, epicRes, xboxRes, psRes]) => {
       if (controller.signal.aborted) return;
       setCompareData({
         steam: steamList,
         epic: (epicRes?.games || []).slice(0, 2),
         xbox: (xboxRes?.games || []).slice(0, 2),
+        ps: (psRes?.games || []).slice(0, 2),
         loading: false,
       });
     });
@@ -779,7 +785,7 @@ export default function LandingPage({ session }) {
             <GamePulseLogo size={32} />
             <span className="hidden sm:inline-flex lp-store-pill lp-store-pill--live">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00ff88]" />
-              STEAM + EPIC + XBOX
+              STEAM + EPIC + XBOX + PS
             </span>
           </div>
 
@@ -791,7 +797,13 @@ export default function LandingPage({ session }) {
               {lang === "hi" ? "लाइव डील्स" : "Dual Feed"}
             </a>
             <a href="#compare" onClick={(e) => scrollToSection(e, "#compare")} className="lp-nav-link">
-              {lang === "hi" ? "स्टोर तुलना" : "Steam vs Epic"}
+              {lang === "hi" ? "स्टोर तुलना" : "4-Store Duel"}
+            </a>
+            <a href="#xbox-spotlight" onClick={(e) => scrollToSection(e, "#xbox-spotlight")} className="lp-nav-link">
+              Xbox
+            </a>
+            <a href="#ps-spotlight" onClick={(e) => scrollToSection(e, "#ps-spotlight")} className="lp-nav-link">
+              PlayStation
             </a>
             <a href="#alerts" onClick={(e) => scrollToSection(e, "#alerts")} className="lp-nav-link">
               {lang === "hi" ? "अलर्ट नियम" : "Alert Matrix"}
@@ -820,6 +832,7 @@ export default function LandingPage({ session }) {
               <span className="lp-store-pill lp-store-pill--steam">STEAM PACKAGES</span>
               <span className="lp-store-pill lp-store-pill--epic">EPIC GAMES STORE</span>
               <span className="lp-store-pill lp-store-pill--xbox">XBOX / MICROSOFT</span>
+              <span className="lp-store-pill lp-store-pill--ps">PLAYSTATION STORE</span>
               <span className="lp-store-pill lp-store-pill--live">
                 AUTO-REGION: {region} · {regionInfo.currency}
               </span>
@@ -841,8 +854,8 @@ export default function LandingPage({ session }) {
 
             <p className="lp-hero-stagger mt-5 max-w-xl text-base leading-relaxed text-[var(--gp-muted)] sm:text-lg">
               {lang === "hi"
-                ? "GamePulse आपका व्यक्तिगत Steam, Epic Games और Xbox प्राइस इंटेलिजेंस रडार है — सटीक क्षेत्रीय कीमतें, 4 स्वतंत्र अलर्ट नियम, 1080p ट्रेलर, OST और फ्री ड्रॉप्स एक साथ।"
-                : "Your personal Steam, Epic Games & Xbox price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, preview 1080p HLS trailers + OSTs on hover, and fire 4 independent alert rules."}
+                ? "GamePulse आपका व्यक्तिगत Steam, Epic Games, Xbox और PlayStation प्राइस इंटेलिजेंस रडार है — सटीक क्षेत्रीय कीमतें, 4 स्वतंत्र अलर्ट नियम, ट्रेलर, OST और फ्री ड्रॉप्स एक साथ।"
+                : "Your personal Steam, Epic Games, Xbox & PlayStation price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, preview trailers + OSTs on hover, and fire 4 independent alert rules."}
             </p>
 
             <div className="lp-hero-stagger mt-7 flex flex-wrap items-center gap-4">
@@ -1353,7 +1366,7 @@ export default function LandingPage({ session }) {
               <div>
                 <p className="lp-section-kicker">02 // CROSS-STOREFRONT COMPARE</p>
                 <h3 className="mt-1 font-display text-2xl font-extrabold">
-                  Steam vs. Epic vs. Xbox Duel
+                  Steam · Epic · Xbox · PlayStation Duel
                 </h3>
               </div>
               <span className="lp-store-pill lp-store-pill--live">LIVE API</span>
@@ -1394,7 +1407,7 @@ export default function LandingPage({ session }) {
               ))}
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-[#00f0ff]/30 bg-[var(--gp-bg-elevated)] p-4">
                 <span className="lp-store-pill lp-store-pill--steam">STEAM · {region}</span>
                 {compareData.loading ? (
@@ -1457,6 +1470,29 @@ export default function LandingPage({ session }) {
                   </div>
                 ) : (
                   <p className="mt-3 text-xs text-[var(--gp-muted)]">No Xbox listing found.</p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-indigo-400/35 bg-[var(--gp-bg-elevated)] p-4">
+                <span className="lp-store-pill lp-store-pill--ps">PS STORE · {region}</span>
+                {compareData.loading ? (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">Scanning PlayStation...</p>
+                ) : compareData.ps?.[0] ? (
+                  <div className="mt-3">
+                    <p className="font-display text-sm font-bold truncate">
+                      {compareData.ps[0].title}
+                    </p>
+                    <p className="mt-1 font-mono-num text-base font-extrabold text-indigo-300">
+                      {compareData.ps[0].currentPrice !== null && compareData.ps[0].currentPrice !== undefined
+                        ? formatMoney(
+                            compareData.ps[0].currentPrice,
+                            compareData.ps[0].currency || regionInfo.currency,
+                          )
+                        : "TBA"}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">No PlayStation listing found.</p>
                 )}
               </div>
             </div>
@@ -1536,6 +1572,110 @@ export default function LandingPage({ session }) {
                 </>
               )}
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 5B — DEDICATED XBOX / MICROSOFT STORE SPOTLIGHT */}
+      <section id="xbox-spotlight" className="lp-section">
+        <span className="lp-watermark" aria-hidden="true">XB</span>
+        <div className="lp-container space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="lp-section-kicker" style={{ color: "#34d399" }}>
+                03B // XBOX &amp; MICROSOFT STORE
+              </p>
+              <h2 className="lp-section-title">Console &amp; PC Tracking on Xbox.</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--gp-muted)]">
+                Powered directly by Microsoft&apos;s Display Catalog API with smart title matching, edition grouping, native regional pricing, and 1080p HLS trailers.
+              </p>
+            </div>
+            <span className="lp-store-pill lp-store-pill--xbox">XBOX LIVE API</span>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                kicker: "01 // CATALOG",
+                title: "Native Regional Pricing",
+                desc: "Pulls real INR, USD, GBP, EUR, CAD & AUD prices directly from Microsoft's Display Catalog without fake conversions.",
+              },
+              {
+                kicker: "02 // SMART SEARCH",
+                title: "Roman & Arabic Numerals",
+                desc: "Type \"gta 6\" or \"Final Fantasy 16\" — algorithmic 2–39 numeral conversion & edition fan-out find Standard, Deluxe & Ultimate.",
+              },
+              {
+                kicker: "03 // MEDIA ENGINE",
+                title: "1080p HLS Trailers",
+                desc: "Hover any tracked Xbox card to stream official Microsoft Store trailers and high-res screenshots with verified OST themes.",
+              },
+              {
+                kicker: "04 // MULTI-STORE",
+                title: "Unified Card Merge",
+                desc: "Track the same game edition on Xbox + PlayStation + Steam together under one card with independent store alert rules.",
+              },
+            ].map((item) => (
+              <div key={item.kicker} className="lp-panel p-5">
+                <span className="font-mono-num text-[10px] font-bold tracking-[0.18em] text-emerald-400">
+                  {item.kicker}
+                </span>
+                <h3 className="mt-2 font-display text-lg font-bold">{item.title}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[var(--gp-muted)]">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 5C — DEDICATED PLAYSTATION STORE SPOTLIGHT */}
+      <section id="ps-spotlight" className="lp-section">
+        <span className="lp-watermark" aria-hidden="true">PS</span>
+        <div className="lp-container space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="lp-section-kicker" style={{ color: "#a5b4fc" }}>
+                03C // PLAYSTATION STORE (PS4 &amp; PS5)
+              </p>
+              <h2 className="lp-section-title">PlayStation Deals With Privacy First.</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--gp-muted)]">
+                Built for Sony&apos;s PS4/PS5 catalog and modern dynamic pricing — public prices work out of the box with zero login, plus an optional session-only PSN connector for your exact account price.
+              </p>
+            </div>
+            <span className="lp-store-pill lp-store-pill--ps">PS4 / PS5 LIVE</span>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                kicker: "01 // CATALOG",
+                title: "PS4 & PS5 Edition Lock",
+                desc: "Groups Standard, Digital Deluxe, Director's Cut & Ultimate editions cleanly with native regional currency support.",
+              },
+              {
+                kicker: "02 // MEDIA",
+                title: "Direct MP4 Trailers",
+                desc: "Streams official PlayStation Store MP4 trailers and concept artwork on hover with strict title matching.",
+              },
+              {
+                kicker: "03 // DYNAMIC PRICING",
+                title: "Zero-Storage PSN Session",
+                desc: "Optional tab-only npsso connector fetches your logged-in price in memory — never saved to our database and wiped on tab close.",
+              },
+              {
+                kicker: "04 // TRANSPARENCY",
+                title: "PS Plus & Public Badges",
+                desc: "Toggle PS Plus reward pricing in Settings and see clear My Price vs. Public* badges with direct PS Store links.",
+              },
+            ].map((item) => (
+              <div key={item.kicker} className="lp-panel p-5">
+                <span className="font-mono-num text-[10px] font-bold tracking-[0.18em] text-indigo-300">
+                  {item.kicker}
+                </span>
+                <h3 className="mt-2 font-display text-lg font-bold">{item.title}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[var(--gp-muted)]">{item.desc}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -1707,7 +1847,9 @@ export default function LandingPage({ session }) {
                             ? "lp-store-pill--epic"
                             : item.tone === "xbox"
                               ? "lp-store-pill--xbox"
-                              : ""
+                              : item.tone === "ps"
+                                ? "lp-store-pill--ps"
+                                : ""
                       }`}
                     >
                       {item.status}
@@ -1733,12 +1875,12 @@ export default function LandingPage({ session }) {
             onMouseLeave={handleTiltLeave}
             className="lp-cta-panel"
           >
-            <p className="lp-section-kicker">READY FOR LAUNCH // STEAM + EPIC + XBOX</p>
+            <p className="lp-section-kicker">READY FOR LAUNCH // STEAM + EPIC + XBOX + PLAYSTATION</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-5xl">
               Lock your next game deal.
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[var(--gp-muted)] sm:text-base">
-              Track the exact Steam, Epic & Xbox editions you want, preview 1080p trailers & OST themes on hover, inspect regional price history, and get notified the moment your target hits.
+              Track the exact Steam, Epic, Xbox & PlayStation editions you want, preview trailers & OST themes on hover, inspect regional price history, and get notified the moment your target hits.
             </p>
             <div className="mt-8 flex justify-center">
               <BlindsButton as={Link} to="/dashboard" variant="primary" className="px-9 py-4 text-sm font-bold">
@@ -1753,7 +1895,7 @@ export default function LandingPage({ session }) {
         <div className="lp-container flex flex-col items-center justify-between gap-3 sm:flex-row">
           <div className="flex items-center gap-2.5">
             <GamePulseLogo size={24} />
-            <span>GamePulse · Steam, Epic Games & Xbox Deal Intelligence</span>
+            <span>GamePulse · Steam, Epic Games, Xbox & PlayStation Deal Intelligence</span>
           </div>
           <span className="font-mono-num text-[11px]">
             Native Regional Pricing · 6h Automated Scans · Resend Alerts
