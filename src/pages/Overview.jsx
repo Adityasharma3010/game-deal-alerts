@@ -463,7 +463,7 @@ export default function Overview() {
                 return (
                   <div
                     key={`ov-slot-${slotIdx}`}
-                    className="ov-strip flex items-center gap-4 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4 transition-colors hover:border-[var(--gp-accent-border)]"
+                    className="ov-strip flex min-w-0 max-w-full flex-wrap items-center gap-3 overflow-hidden rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-3.5 transition-colors hover:border-[var(--gp-accent-border)] sm:flex-nowrap sm:gap-4 sm:p-4"
                   >
                     {game.coverImageUrl ? (
                       <img

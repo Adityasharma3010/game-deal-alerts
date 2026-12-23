@@ -580,7 +580,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       ? "Track Steam edition + Epic Games Store together with unified alerts."
                       : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
             </p>
-            <div className="mt-3 inline-flex flex-wrap rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1">
+            <div className="mt-3 grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1 sm:inline-flex sm:w-auto sm:flex-nowrap">
               {[
                 { id: "steam", label: "STEAM" },
                 { id: "epic", label: "EPIC GAMES" },

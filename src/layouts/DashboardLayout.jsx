@@ -110,7 +110,7 @@ export default function DashboardLayout() {
   return (
     <div
       ref={dashboardRef}
-      className="relative min-h-screen bg-[var(--gp-bg)] text-[var(--gp-text)]"
+      className="relative min-h-screen overflow-x-clip bg-[var(--gp-bg)] text-[var(--gp-text)]"
     >
       <CyberBackdrop />
 
@@ -126,7 +126,7 @@ export default function DashboardLayout() {
 
         {/* FLOATING FULL-WIDTH ESPORTS COMMAND DOCK */}
         <header className="sticky top-0 z-40 border-b border-[var(--gp-border)] bg-[var(--gp-glass)] backdrop-blur-xl">
-          <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+          <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-8 sm:py-3.5">
             <Link
               to="/"
               onClick={registerLogoTap}
@@ -163,7 +163,7 @@ export default function DashboardLayout() {
               ))}
             </nav>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               <LanguageSwitch />
               <ThemeToggle />
               <span className="hidden max-w-44 truncate rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface-2)] px-3 py-1.5 font-mono-num text-xs text-[var(--gp-muted)] xl:block">
@@ -174,9 +174,9 @@ export default function DashboardLayout() {
                 variant="ghost"
                 onClick={handleSignOut}
                 disabled={signingOut}
-                className="shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                className="shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider disabled:opacity-50 sm:px-3.5 sm:py-2 sm:text-xs"
               >
-                {signingOut ? (lang === "hi" ? "बंद हो रहा है…" : "Signing out…") : t.signOut}
+                {signingOut ? (lang === "hi" ? "बंद…" : "…") : t.signOut}
               </BlindsButton>
             </div>
           </div>

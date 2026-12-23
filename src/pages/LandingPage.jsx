@@ -577,8 +577,9 @@ export default function LandingPage({ session }) {
         );
       });
 
-      // 2. Leonida Scrubbed Iris-Mask Manifesto Portal (replaces marquee)
-      if (portalRef.current) {
+      // 2. Leonida Scrubbed Iris-Mask Manifesto Portal (desktop only so mobile/tablet never clips text)
+      mm.add("(min-width: 1024px)", () => {
+        if (!portalRef.current) return;
         gsap.fromTo(
           portalRef.current,
           { clipPath: "inset(10% 14% 10% 14% round 40px)", scale: 0.9 },
@@ -594,7 +595,7 @@ export default function LandingPage({ session }) {
             },
           },
         );
-      }
+      });
 
       // 3. Pinned Rockstar-Style Horizontal App Tour on Desktop (>=1024px)
       mm.add("(min-width: 1024px)", () => {
@@ -820,7 +821,7 @@ export default function LandingPage({ session }) {
         <div className="lp-container lp-nav-inner">
           <div className="flex items-center gap-3">
             <GamePulseLogo size={32} />
-            <span className="hidden xl:inline-flex lp-store-pill lp-store-pill--live">
+            <span className="lp-header-store-pill lp-store-pill lp-store-pill--live">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00ff88]" />
               STEAM + EPIC + XBOX + PS
             </span>
@@ -850,10 +851,10 @@ export default function LandingPage({ session }) {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <LanguageSwitch />
             <ThemeToggle />
-            <BlindsButton as={Link} to="/dashboard" variant="primary" className="px-5 py-2.5 text-xs">
+            <BlindsButton as={Link} to="/dashboard" variant="primary" className="px-3.5 py-2 text-[11px] sm:px-5 sm:py-2.5 sm:text-xs">
               {session ? (lang === "hi" ? "डैशबोर्ड" : "Dashboard") : lang === "hi" ? "रडार खोलें" : "Enter Radar"}
             </BlindsButton>
           </div>
@@ -914,7 +915,7 @@ export default function LandingPage({ session }) {
               </a>
             </div>
 
-            <div className="lp-hero-stagger mt-8 grid grid-cols-3 gap-3 max-w-lg">
+            <div className="lp-hero-stagger mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3 max-w-lg">
               <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5">
                 <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
                   Storefronts
@@ -951,7 +952,7 @@ export default function LandingPage({ session }) {
           >
             <div className="lp-scanline" aria-hidden="true" />
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--gp-border)] pb-3">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: "dual", label: "ALL (6)" },
                   { id: "steam", label: "STEAM" },
@@ -2005,10 +2006,10 @@ export default function LandingPage({ session }) {
       </section>
 
       <footer className="lp-footer">
-        <div className="lp-container flex flex-col items-center justify-between gap-3 sm:flex-row">
-          <div className="flex items-center gap-2.5">
+        <div className="lp-container flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
+          <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-2.5">
             <GamePulseLogo size={24} />
-            <span>GamePulse · Steam, Epic Games, Xbox & PlayStation Deal Intelligence</span>
+            <span className="text-xs sm:text-sm">GamePulse · Steam, Epic Games, Xbox & PlayStation Deal Intelligence</span>
           </div>
           <span className="font-mono-num text-[11px]">
             Native Regional Pricing · 6h Automated Scans · Resend Alerts

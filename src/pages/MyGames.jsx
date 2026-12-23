@@ -1412,7 +1412,7 @@ export default function MyGames() {
                 placeholder={lang === "hi" ? "गेम या एडिशन खोजें..." : "Search tracked games or editions..."}
                 className="w-full rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)] px-3.5 py-2 text-xs text-[var(--gp-text)] outline-none placeholder:text-[var(--gp-muted)] focus:border-[var(--gp-accent)] sm:max-w-xs"
               />
-              <div className="flex max-w-full shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+              <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:whitespace-nowrap">
                 {[
                   { id: "all", label: "ALL" },
                   { id: "steam", label: "STEAM" },
@@ -1440,7 +1440,7 @@ export default function MyGames() {
                   </button>
                 ))}
               </div>
-              <div className="flex max-w-full shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+              <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:whitespace-nowrap">
                 {[
                   { id: "all", label: "ANY STATUS" },
                   { id: "active", label: "ACTIVE" },
