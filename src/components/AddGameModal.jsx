@@ -586,7 +586,6 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 { id: "epic", label: "EPIC GAMES" },
                 { id: "xbox", label: "XBOX" },
                 { id: "ps", label: "PLAYSTATION" },
-                { id: "both", label: "STEAM + EPIC" },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -909,7 +908,9 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                         {alert.firstListingEnabled ? "ARMED" : "OFF"}
                       </span>
                     </span>
-                    <span className="mt-1 block text-xs leading-5 text-[var(--gp-muted)]">Notify when Steam first verifies this listing.</span>
+                    <span className="mt-1 block text-xs leading-5 text-[var(--gp-muted)]">
+                      Notify when {storefront === "ps" ? "PlayStation Store" : storefront === "xbox" ? "Xbox Store" : storefront === "epic" ? "Epic Games Store" : "Steam"} first verifies this listing.
+                    </span>
                   </span>
                 </label>
               </div>
@@ -939,7 +940,9 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                             label: `${region.name} (${region.code}) — ${region.currency}`,
                           }))}
                         />
-                        <p className="mt-1 text-xs leading-5 text-slate-500">Select the Steam storefront region for this game. It overrides your account default for this game only.</p>
+                        <p className="mt-1 text-xs leading-5 text-slate-500">
+                          Select the {storefront === "ps" ? "PlayStation Store" : storefront === "xbox" ? "Xbox Store" : storefront === "epic" ? "Epic Games Store" : "Steam"} region for this game. It overrides your account default for this game only.
+                        </p>
                       </>
                     )}
                   </div>

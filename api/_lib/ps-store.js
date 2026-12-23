@@ -291,7 +291,11 @@ export async function fetchPlayStationMedia({ title, psUrl, regionCode = "IN" })
   }
 
   const json = await res.json().catch(() => null);
-  const media = Array.isArray(json?.data?.productRetrieve?.media) ? json.data.productRetrieve.media : [];
+  const prod = json?.data?.productRetrieve;
+  const media = [
+    ...(Array.isArray(prod?.media) ? prod.media : []),
+    ...(Array.isArray(prod?.concept?.media) ? prod.concept.media : []),
+  ];
   const trailers = [];
   const screenshots = [];
   const seen = new Set();
