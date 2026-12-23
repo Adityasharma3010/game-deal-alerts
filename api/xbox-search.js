@@ -1,0 +1,161 @@
+import { getRegionCurrencyCode } from "./_lib/region-currency.js";
+
+const XBOX_AUTOSUGGEST_URL = "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest";
+const XBOX_CATALOG_URL = "https://displaycatalog.mp.microsoft.com/v7.0/products";
+
+const IMAGE_PRIORITY = [
+  "SuperHeroArt",
+  "TitledHeroArt",
+  "BrandedKeyArt",
+  "FeaturePromotionalSquareArt",
+  "BoxArt",
+  "Poster",
+];
+
+function normalizeImageUri(uri) {
+  if (!uri || typeof uri !== "string") return null;
+  if (uri.startsWith("https://")) return uri;
+  if (uri.startsWith("//")) return `https:${uri}`;
+  return null;
+}
+
+function extractCoverImage(product) {
+  const images = product?.LocalizedProperties?.[0]?.Images;
+  if (!Array.isArray(images) || images.length === 0) return null;
+  for (const purpose of IMAGE_PRIORITY) {
+    const match = images.find((img) => img?.ImagePurpose === purpose && img?.Uri);
+    if (match) return normalizeImageUri(match.Uri);
+  }
+  return normalizeImageUri(images[0]?.Uri);
+}
+
+function extractBestPrice(product, expectedCurrency) {
+  const skuList = Array.isArray(product?.DisplaySkuAvailabilities)
+    ? product.DisplaySkuAvailabilities
+    : [];
+  let fallback = null;
+
+  for (const sku of skuList) {
+    const avails = Array.isArray(sku?.Availabilities) ? sku.Availabilities : [];
+    for (const avail of avails) {
+      const price = avail?.OrderManagementData?.Price;
+      if (!price) continue;
+      const currency = String(price.CurrencyCode || "").toUpperCase();
+      const listPrice = Number(price.ListPrice);
+      const msrp = Number(price.MSRP);
+      if (!Number.isFinite(listPrice) || listPrice < 0) continue;
+
+      const actions = Array.isArray(avail?.Actions) ? avail.Actions : [];
+      const isPurchase = actions.includes("Purchase");
+
+      if (currency === expectedCurrency && listPrice > 0 && isPurchase) {
+        return {
+          currency,
+          currentPrice: Math.round(listPrice * 100) / 100,
+          originalPrice: Number.isFinite(msrp) && msrp > listPrice ? Math.round(msrp * 100) / 100 : null,
+        };
+      }
+      if (!fallback && currency === expectedCurrency && listPrice > 0) {
+        fallback = {
+          currency,
+          currentPrice: Math.round(listPrice * 100) / 100,
+          originalPrice: Number.isFinite(msrp) && msrp > listPrice ? Math.round(msrp * 100) / 100 : null,
+        };
+      }
+    }
+  }
+  return fallback;
+}
+
+export function normalizeXboxProducts(products, regionCode) {
+  const cc = String(regionCode || "IN").toUpperCase();
+  const expectedCurrency = getRegionCurrencyCode(cc) || "USD";
+  if (!Array.isArray(products)) return [];
+
+  return products
+    .map((prod) => {
+      const id = prod?.ProductId;
+      const title = prod?.LocalizedProperties?.[0]?.ProductTitle;
+      const priceInfo = extractBestPrice(prod, expectedCurrency);
+      if (!id || !title || !priceInfo) return null;
+
+      const { currentPrice, originalPrice, currency } = priceInfo;
+      const discountPercent =
+        originalPrice && originalPrice > 0
+          ? Math.max(0, Math.min(100, Math.round((1 - currentPrice / originalPrice) * 100)))
+          : 0;
+
+      return {
+        id,
+        store: "xbox",
+        title,
+        coverImageUrl: extractCoverImage(prod),
+        currentPrice,
+        originalPrice,
+        discountPercent,
+        currency,
+        storeUrl: `https://www.xbox.com/en-${cc.toLowerCase()}/games/store/game/${encodeURIComponent(id)}`,
+      };
+    })
+    .filter(Boolean);
+}
+
+export default async function handler(req, res) {
+  const q = String(req.query?.q || "").trim();
+  const cc = String(req.query?.cc || "IN").trim().toUpperCase();
+
+  if (q.length < 2) {
+    return res.status(400).json({ error: "Search query must be at least 2 characters." });
+  }
+  if (!/^[A-Z]{2}$/.test(cc)) {
+    return res.status(400).json({ error: "Valid two-letter country code is required." });
+  }
+
+  try {
+    const suggestUrl = new URL(XBOX_AUTOSUGGEST_URL);
+    suggestUrl.searchParams.set("market", cc);
+    suggestUrl.searchParams.set("languages", `en-${cc},en-US`);
+    suggestUrl.searchParams.set("productFamilyNames", "Games");
+    suggestUrl.searchParams.set("query", q);
+
+    const suggestRes = await fetch(suggestUrl, {
+      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!suggestRes.ok) {
+      return res.status(502).json({ error: `Xbox autosuggest returned ${suggestRes.status}` });
+    }
+
+    const suggestJson = await suggestRes.json();
+    const ids = (suggestJson?.Results?.[0]?.Products || [])
+      .map((p) => p?.ProductId)
+      .filter(Boolean)
+      .slice(0, 8);
+
+    if (ids.length === 0) {
+      res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
+      return res.status(200).json({ regionCode: cc, source: "xbox-displaycatalog", games: [] });
+    }
+
+    const catalogUrl = new URL(XBOX_CATALOG_URL);
+    catalogUrl.searchParams.set("bigIds", ids.join(","));
+    catalogUrl.searchParams.set("market", cc);
+    catalogUrl.searchParams.set("languages", `en-${cc},en-US`);
+
+    const catalogRes = await fetch(catalogUrl, {
+      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!catalogRes.ok) {
+      return res.status(502).json({ error: `Xbox catalog returned ${catalogRes.status}` });
+    }
+
+    const catalogJson = await catalogRes.json();
+    const games = normalizeXboxProducts(catalogJson?.Products, cc);
+
+    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
+    return res.status(200).json({ regionCode: cc, source: "xbox-displaycatalog", games });
+  } catch (error) {
+    return res.status(500).json({ error: error?.message || "Failed to search Xbox Store." });
+  }
+}
