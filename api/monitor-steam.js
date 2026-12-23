@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { sendPendingAlertEmails } from "./_lib/alert-email.js";
 import { getExpectedRegionCurrency, assertRegionCurrency } from "./_lib/region-currency.js";
+import { normalizeXboxProducts } from "./xbox-search.js";
 
 const jsonHeaders = { "Cache-Control": "no-store" };
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
@@ -322,9 +323,64 @@ export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
     } catch { /* preserve other products if one Epic check fails */ }
   }
 
+  // Monitor any active Xbox / Microsoft Store tracked titles via Microsoft Display Catalog (native regional currencies).
+  const xboxEligible = (trackedGames || []).filter((game) =>
+    (game.alert_rules || []).some((rule) => rule.is_enabled && rule.store === "xbox") &&
+    game.game?.title,
+  );
+  let xboxEventsCreated = 0;
+  for (const xboxGame of xboxEligible) {
+    try {
+      const regionCode = String(xboxGame.gmg_region_code || "IN").toUpperCase();
+      const { data: xboxProduct } = await supabase
+        .from("store_products")
+        .select("id, currency, is_verified, product_url")
+        .eq("store", "xbox")
+        .eq("game_id", xboxGame.game.id)
+        .eq("region_code", regionCode)
+        .limit(1)
+        .maybeSingle();
+      if (!xboxProduct?.id) continue;
+
+      const productIdMatch = String(xboxProduct.product_url || "").match(/\/([A-Z0-9]{12})(?:[/?#]|$)/i);
+      const bigId = productIdMatch?.[1];
+      if (!bigId) continue;
+
+      const catalogUrl = `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${encodeURIComponent(bigId)}&market=${encodeURIComponent(regionCode)}&languages=en-${encodeURIComponent(regionCode)},en-US`;
+      const xboxRes = await fetchImpl(catalogUrl, {
+        headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!xboxRes.ok) continue;
+      const xboxJson = await xboxRes.json().catch(() => null);
+      const normalized = normalizeXboxProducts(xboxJson?.Products, regionCode)[0];
+      if (!normalized || normalized.currentPrice === null) continue;
+      if (String(xboxProduct.currency || "").toUpperCase() !== String(normalized.currency || "").toUpperCase()) {
+        continue;
+      }
+
+      await supabase
+        .from("store_products")
+        .update({ last_checked_at: new Date().toISOString(), is_verified: true })
+        .eq("id", xboxProduct.id);
+
+      const { data: xboxRecorded } = await supabase.rpc("process_xbox_price_snapshot", {
+        p_store_product_id: xboxProduct.id,
+        p_price: normalized.currentPrice,
+        p_original_price: normalized.originalPrice,
+        p_discount_percent: normalized.discountPercent,
+        p_is_first_listing: !xboxProduct.is_verified,
+      });
+      xboxEventsCreated += Number(xboxRecorded?.eventsCreated || 0);
+    } catch { /* preserve other products if one Xbox check fails */ }
+  }
+
   const successful = results.filter((result) => result?.ok);
   const failed = results.filter((result) => result && !result.ok);
-  const eventsCreated = successful.reduce((sum, result) => sum + result.value.eventsCreated, 0) + epicEventsCreated;
+  const eventsCreated =
+    successful.reduce((sum, result) => sum + result.value.eventsCreated, 0) +
+    epicEventsCreated +
+    xboxEventsCreated;
   let emailDelivery;
   try {
     emailDelivery = await sendPendingAlertEmails(supabase);
