@@ -500,16 +500,21 @@ export default function LandingPage({ session }) {
       // 3. Pinned Rockstar-Style Horizontal App Tour on Desktop (>=1024px)
       mm.add("(min-width: 1024px)", () => {
         if (!tourSectionRef.current || !tourTrackRef.current) return;
-        const getScrollDistance = () =>
-          Math.max(0, tourTrackRef.current.scrollWidth - tourSectionRef.current.clientWidth + 64);
+        const getScrollDistance = () => {
+          const track = tourTrackRef.current;
+          const viewport = track?.parentElement;
+          if (!track || !viewport) return 0;
+          return Math.max(0, track.scrollWidth - viewport.clientWidth + 16);
+        };
 
         gsap.to(tourTrackRef.current, {
           x: () => -getScrollDistance(),
           ease: "none",
           scrollTrigger: {
             trigger: tourSectionRef.current,
+            start: "top 68px",
             pin: true,
-            scrub: 1,
+            scrub: 0.6,
             invalidateOnRefresh: true,
             end: () => `+=${Math.max(900, getScrollDistance())}`,
           },
