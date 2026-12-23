@@ -67,9 +67,9 @@ const ALERT_RULES_DATA = [
 
 const PIPELINE_STAGES = [
   {
-    step: "01 // DUAL-STORE SCAN",
-    title: "Steam + Epic 6h Sweep",
-    desc: "Automated GitHub Actions & Vercel workers sweep active Steam packages and Epic Games Store listings every 6 hours with retry resilience.",
+    step: "01 // TRIPLE-STORE SCAN",
+    title: "Steam + Epic + Xbox 6h Sweep",
+    desc: "Automated GitHub Actions & Vercel workers sweep active Steam packages, Epic Games offers, and Xbox Display Catalog listings every 6 hours with retry resilience.",
   },
   {
     step: "02 // CURRENCY GUARD",
@@ -98,9 +98,9 @@ const ROADMAP_DECK = [
   },
   {
     store: "Xbox / Microsoft",
-    status: "STAGE 3",
-    tone: "neutral",
-    detail: "Regional PC & Console storefront expansion with unified edition and currency tracking.",
+    status: "LIVE",
+    tone: "xbox",
+    detail: "Native regional INR/USD/EUR/GBP pricing, edition dropdown grouping, 1080p HLS trailers & 6h monitoring.",
   },
   {
     store: "PlayStation Store",
@@ -197,17 +197,18 @@ export default function LandingPage({ session }) {
     return () => controller.abort();
   }, []);
 
-  // Live Steam + Epic data
+  // Live Steam + Epic + Xbox data
   const [steamDeals, setSteamDeals] = useState([]);
   const [epicDeals, setEpicDeals] = useState([]);
+  const [xboxDeals, setXboxDeals] = useState([]);
   const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
   const [loadedRegion, setLoadedRegion] = useState(null);
   const loadingFeed = loadedRegion !== region;
 
-  // Interactive Steam vs Epic Compare
+  // Interactive Steam vs Epic vs Xbox Compare
   const [compareQuery, setCompareQuery] = useState("Cyberpunk 2077");
   const [compareInput, setCompareInput] = useState("Cyberpunk 2077");
-  const [compareData, setCompareData] = useState({ steam: [], epic: [], loading: true });
+  const [compareData, setCompareData] = useState({ steam: [], epic: [], xbox: [], loading: true });
 
   const regionInfo = useMemo(() => getRegion(region), [region]);
 
@@ -263,7 +264,18 @@ export default function LandingPage({ session }) {
       ),
     );
 
-    Promise.all([steamReq, epicFreeReq, epicDealsReq]).then(([steamJson, freeJson, epicList]) => {
+    const xboxDealsReq = Promise.all(
+      ["Cyberpunk 2077", "Alan Wake 2", "Grand Theft Auto VI"].map((q) =>
+        fetch(`/api/xbox-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(region)}`, {
+          signal: controller.signal,
+        })
+          .then((r) => (r.ok ? r.json() : { games: [] }))
+          .then((d) => d.games?.[0] || null)
+          .catch(() => null),
+      ),
+    );
+
+    Promise.all([steamReq, epicFreeReq, epicDealsReq, xboxDealsReq]).then(([steamJson, freeJson, epicList, xboxList]) => {
       if (controller.signal.aborted) return;
       setSteamDeals(
         (steamJson?.deals || []).slice(0, 6).map((d) => ({
@@ -292,6 +304,19 @@ export default function LandingPage({ session }) {
           originalPrice: g.originalPrice,
           discountPercent: g.discountPercent || 0,
           currency: g.currency || "USD",
+          storeUrl: g.storeUrl,
+        })),
+      );
+      setXboxDeals(
+        xboxList.filter(Boolean).map((g) => ({
+          id: `xbox-${g.id}`,
+          store: "xbox",
+          title: g.title,
+          coverImageUrl: g.coverImageUrl,
+          currentPrice: g.currentPrice,
+          originalPrice: g.originalPrice,
+          discountPercent: g.discountPercent || 0,
+          currency: g.currency || regionInfo.currency,
           storeUrl: g.storeUrl,
         })),
       );
@@ -337,11 +362,17 @@ export default function LandingPage({ session }) {
       })
         .then((r) => (r.ok ? r.json() : { games: [] }))
         .catch(() => ({ games: [] })),
-    ]).then(([steamList, epicRes]) => {
+      fetch(`/api/xbox-search?q=${encodeURIComponent(clean)}&cc=${encodeURIComponent(region)}`, {
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? r.json() : { games: [] }))
+        .catch(() => ({ games: [] })),
+    ]).then(([steamList, epicRes, xboxRes]) => {
       if (controller.signal.aborted) return;
       setCompareData({
         steam: steamList,
         epic: (epicRes?.games || []).slice(0, 2),
+        xbox: (xboxRes?.games || []).slice(0, 2),
         loading: false,
       });
     });
@@ -355,7 +386,7 @@ export default function LandingPage({ session }) {
     setCompareQuery(clean);
   }, []);
 
-  // Multi-game Hero Telemetry list (up to 6 live games across Steam + Epic)
+  // Multi-game Hero Telemetry list (up to 6 live games across Steam + Epic + Xbox)
   const heroGamesList = useMemo(() => {
     const freeCards = (epicFree.freeNow || []).map((g) => ({
       id: `hero-free-${g.id}`,
@@ -370,17 +401,19 @@ export default function LandingPage({ session }) {
     const epicPool = [...freeCards, ...epicDeals];
     if (heroStoreTab === "steam") return steamDeals.slice(0, 5);
     if (heroStoreTab === "epic") return epicPool.slice(0, 5);
+    if (heroStoreTab === "xbox") return xboxDeals.slice(0, 5);
 
     const mixed = [];
-    const maxLen = Math.max(steamDeals.length, epicPool.length);
+    const maxLen = Math.max(steamDeals.length, epicPool.length, xboxDeals.length);
     for (let i = 0; i < maxLen && mixed.length < 6; i += 1) {
-      if (steamDeals[i]) mixed.push(steamDeals[i]);
+      if (steamDeals[i] && mixed.length < 6) mixed.push(steamDeals[i]);
       if (epicPool[i] && mixed.length < 6) mixed.push(epicPool[i]);
+      if (xboxDeals[i] && mixed.length < 6) mixed.push(xboxDeals[i]);
     }
     return mixed;
-  }, [steamDeals, epicDeals, epicFree.freeNow, heroStoreTab, regionInfo.currency]);
+  }, [steamDeals, epicDeals, xboxDeals, epicFree.freeNow, heroStoreTab, regionInfo.currency]);
 
-  // Interleave Steam + Epic deals for the Dual-Store Radar grid
+  // Interleave Steam + Epic + Xbox deals for the Triple-Store Radar grid
   const visibleFeed = useMemo(() => {
     const freeCards = (epicFree.freeNow || []).map((g) => ({
       id: `epic-free-${g.id}`,
@@ -397,15 +430,17 @@ export default function LandingPage({ session }) {
     const epicCombined = [...freeCards, ...epicDeals].slice(0, 6);
     if (storeFilter === "steam") return steamDeals.slice(0, 6);
     if (storeFilter === "epic") return epicCombined.slice(0, 6);
+    if (storeFilter === "xbox") return xboxDeals.slice(0, 6);
 
     const mixed = [];
-    const maxLen = Math.max(steamDeals.length, epicCombined.length);
+    const maxLen = Math.max(steamDeals.length, epicCombined.length, xboxDeals.length);
     for (let i = 0; i < maxLen && mixed.length < 6; i += 1) {
-      if (steamDeals[i]) mixed.push(steamDeals[i]);
+      if (steamDeals[i] && mixed.length < 6) mixed.push(steamDeals[i]);
       if (epicCombined[i] && mixed.length < 6) mixed.push(epicCombined[i]);
+      if (xboxDeals[i] && mixed.length < 6) mixed.push(xboxDeals[i]);
     }
     return mixed;
-  }, [steamDeals, epicDeals, epicFree.freeNow, storeFilter, regionInfo.currency]);
+  }, [steamDeals, epicDeals, xboxDeals, epicFree.freeNow, storeFilter, regionInfo.currency]);
 
   const activeAlert = useMemo(
     () => ALERT_RULES_DATA.find((a) => a.id === activeAlertId) || ALERT_RULES_DATA[0],
@@ -744,7 +779,7 @@ export default function LandingPage({ session }) {
             <GamePulseLogo size={32} />
             <span className="hidden sm:inline-flex lp-store-pill lp-store-pill--live">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00ff88]" />
-              STEAM + EPIC
+              STEAM + EPIC + XBOX
             </span>
           </div>
 
@@ -784,6 +819,7 @@ export default function LandingPage({ session }) {
             <div className="lp-hero-stagger flex flex-wrap items-center gap-2">
               <span className="lp-store-pill lp-store-pill--steam">STEAM PACKAGES</span>
               <span className="lp-store-pill lp-store-pill--epic">EPIC GAMES STORE</span>
+              <span className="lp-store-pill lp-store-pill--xbox">XBOX / MICROSOFT</span>
               <span className="lp-store-pill lp-store-pill--live">
                 AUTO-REGION: {region} · {regionInfo.currency}
               </span>
@@ -805,8 +841,8 @@ export default function LandingPage({ session }) {
 
             <p className="lp-hero-stagger mt-5 max-w-xl text-base leading-relaxed text-[var(--gp-muted)] sm:text-lg">
               {lang === "hi"
-                ? "GamePulse आपका व्यक्तिगत Steam और Epic Games प्राइस इंटेलिजेंस रडार है — सटीक क्षेत्रीय कीमतें, 4 स्वतंत्र अलर्ट नियम, ऐतिहासिक चार्ट और फ्री ड्रॉप्स एक साथ।"
-                : "Your personal Steam & Epic Games price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, preview trailers + OSTs on hover, and fire 4 independent alert rules."}
+                ? "GamePulse आपका व्यक्तिगत Steam, Epic Games और Xbox प्राइस इंटेलिजेंस रडार है — सटीक क्षेत्रीय कीमतें, 4 स्वतंत्र अलर्ट नियम, 1080p ट्रेलर, OST और फ्री ड्रॉप्स एक साथ।"
+                : "Your personal Steam, Epic Games & Xbox price intelligence platform. Lock exact editions, track native regional currencies without fake conversions, preview 1080p HLS trailers + OSTs on hover, and fire 4 independent alert rules."}
             </p>
 
             <div className="lp-hero-stagger mt-7 flex flex-wrap items-center gap-4">
@@ -834,7 +870,7 @@ export default function LandingPage({ session }) {
                   Storefronts
                 </p>
                 <p className="mt-1 font-display text-xl font-extrabold text-[var(--gp-accent)]">
-                  Steam + Epic
+                  Steam · Epic · Xbox
                 </p>
               </div>
               <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5">
@@ -867,9 +903,10 @@ export default function LandingPage({ session }) {
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--gp-border)] pb-3">
               <div className="flex items-center gap-1.5">
                 {[
-                  { id: "dual", label: "DUAL (6)" },
+                  { id: "dual", label: "ALL (6)" },
                   { id: "steam", label: "STEAM" },
                   { id: "epic", label: "EPIC" },
+                  { id: "xbox", label: "XBOX" },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -879,7 +916,9 @@ export default function LandingPage({ session }) {
                       heroStoreTab === tab.id
                         ? tab.id === "epic"
                           ? "lp-tab-btn--epic-active"
-                          : "lp-tab-btn--active"
+                          : tab.id === "xbox"
+                            ? "lp-tab-btn--xbox-active"
+                            : "lp-tab-btn--active"
                         : ""
                     }`}
                   >
@@ -926,10 +965,14 @@ export default function LandingPage({ session }) {
                         <div className="flex items-center gap-1.5">
                           <span
                             className={`font-mono-num text-[9px] font-extrabold uppercase ${
-                              g.store === "epic" ? "text-[#c084fc]" : "text-[#00f0ff]"
+                              g.store === "epic"
+                                ? "text-[#c084fc]"
+                                : g.store === "xbox"
+                                  ? "text-emerald-400"
+                                  : "text-[#00f0ff]"
                             }`}
                           >
-                            {g.store === "epic" ? "EPIC" : "STEAM"}
+                            {g.store === "epic" ? "EPIC" : g.store === "xbox" ? "XBOX" : "STEAM"}
                           </span>
                           {g.isFreeDrop && (
                             <span className="font-mono-num text-[9px] font-extrabold text-[#00ff88]">
@@ -981,7 +1024,7 @@ export default function LandingPage({ session }) {
         <div className="lp-container">
           <div ref={portalRef} className="lp-portal-frame">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="lp-section-kicker">DUAL-STORE ARCHITECTURE // NO COMPROMISES</span>
+              <span className="lp-section-kicker">TRIPLE-STORE ARCHITECTURE // NO COMPROMISES</span>
               <span className="lp-store-pill lp-store-pill--live">42+ NATIVE CURRENCIES</span>
             </div>
             <h2 className="mt-3 font-display text-2xl font-extrabold sm:text-4xl">
@@ -989,7 +1032,7 @@ export default function LandingPage({ session }) {
             </h2>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                { tag: "01 // STEAM + EPIC", title: "Dual-Storefront Lock", desc: "Track Steam packages and Epic Games Store offers in one unified watchlist." },
+                { tag: "01 // STEAM + EPIC + XBOX", title: "Triple-Storefront Lock", desc: "Track Steam packages, Epic offers, and Xbox Store listings in one unified watchlist." },
                 { tag: "02 // NATIVE CURRENCY", title: "Zero Fake Conversions", desc: "INR, USD, EUR, GBP, CAD & AUD stay strictly isolated per region." },
                 { tag: "03 // EDITION GUARD", title: "No Accidental DLCs", desc: "Distinguishes Standard, Deluxe & Ultimate editions from upgrades and OSTs." },
                 { tag: "04 // 6H AUTOMATION", title: "Resend Deal Dispatches", desc: "Idempotent SQL rule checks every 6 hours with instant email delivery." },
@@ -1168,7 +1211,7 @@ export default function LandingPage({ session }) {
               <p className="lp-section-kicker">01 // LIVE DUAL-STORE FEED</p>
               <h2 className="lp-section-title">
                 <TypewriterText
-                  text={lang === "hi" ? "स्टीम और एपिक गेम्स — लाइव डील्स" : "Steam & Epic Games, Live in One Feed."}
+                  text={lang === "hi" ? "स्टीम, एपिक और एक्सबॉक्स — लाइव डील्स" : "Steam, Epic & Xbox, Live in One Feed."}
                   triggerKey={lang}
                 />
               </h2>
@@ -1176,9 +1219,10 @@ export default function LandingPage({ session }) {
 
             <div className="flex flex-wrap items-center gap-2">
               {[
-                { id: "all", label: "STEAM + EPIC" },
-                { id: "steam", label: "STEAM ONLY" },
-                { id: "epic", label: "EPIC ONLY" },
+                { id: "all", label: "ALL STORES" },
+                { id: "steam", label: "STEAM" },
+                { id: "epic", label: "EPIC" },
+                { id: "xbox", label: "XBOX" },
               ].map((sf) => (
                 <button
                   key={sf.id}
@@ -1188,7 +1232,9 @@ export default function LandingPage({ session }) {
                     storeFilter === sf.id
                       ? sf.id === "epic"
                         ? "lp-tab-btn--epic-active"
-                        : "lp-tab-btn--active"
+                        : sf.id === "xbox"
+                          ? "lp-tab-btn--xbox-active"
+                          : "lp-tab-btn--active"
                       : ""
                   }`}
                 >
@@ -1237,10 +1283,14 @@ export default function LandingPage({ session }) {
                       <div className="absolute top-3 left-3 flex items-center gap-1.5">
                         <span
                           className={`lp-store-pill ${
-                            deal.store === "epic" ? "lp-store-pill--epic" : "lp-store-pill--steam"
+                            deal.store === "epic"
+                              ? "lp-store-pill--epic"
+                              : deal.store === "xbox"
+                                ? "lp-store-pill--xbox"
+                                : "lp-store-pill--steam"
                           }`}
                         >
-                          {deal.store === "epic" ? "EPIC GAMES" : "STEAM"}
+                          {deal.store === "epic" ? "EPIC GAMES" : deal.store === "xbox" ? "XBOX STORE" : "STEAM"}
                         </span>
                         {deal.isFreeDrop && (
                           <span className="lp-store-pill lp-store-pill--live">FREE DROP</span>
@@ -1277,7 +1327,7 @@ export default function LandingPage({ session }) {
                           rel="noreferrer"
                           className="font-mono-num text-[11px] font-bold text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
                         >
-                          {deal.store === "epic" ? "Epic Store ↗" : "Steam Store ↗"}
+                          {deal.store === "epic" ? "Epic Store ↗" : deal.store === "xbox" ? "Xbox Store ↗" : "Steam Store ↗"}
                         </a>
                         <Link
                           to="/dashboard"
@@ -1303,7 +1353,7 @@ export default function LandingPage({ session }) {
               <div>
                 <p className="lp-section-kicker">02 // CROSS-STOREFRONT COMPARE</p>
                 <h3 className="mt-1 font-display text-2xl font-extrabold">
-                  Steam vs. Epic Live Duel
+                  Steam vs. Epic vs. Xbox Duel
                 </h3>
               </div>
               <span className="lp-store-pill lp-store-pill--live">LIVE API</span>
@@ -1344,7 +1394,7 @@ export default function LandingPage({ session }) {
               ))}
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <div className="rounded-2xl border border-[#00f0ff]/30 bg-[var(--gp-bg-elevated)] p-4">
                 <span className="lp-store-pill lp-store-pill--steam">STEAM · {region}</span>
                 {compareData.loading ? (
@@ -1386,6 +1436,27 @@ export default function LandingPage({ session }) {
                   </div>
                 ) : (
                   <p className="mt-3 text-xs text-[var(--gp-muted)]">No Epic listing found.</p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-emerald-400/35 bg-[var(--gp-bg-elevated)] p-4">
+                <span className="lp-store-pill lp-store-pill--xbox">XBOX · {region}</span>
+                {compareData.loading ? (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">Scanning Xbox...</p>
+                ) : compareData.xbox?.[0] ? (
+                  <div className="mt-3">
+                    <p className="font-display text-sm font-bold truncate">
+                      {compareData.xbox[0].title}
+                    </p>
+                    <p className="mt-1 font-mono-num text-base font-extrabold text-emerald-400">
+                      {formatMoney(
+                        compareData.xbox[0].currentPrice,
+                        compareData.xbox[0].currency || regionInfo.currency,
+                      )}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-[var(--gp-muted)]">No Xbox listing found.</p>
                 )}
               </div>
             </div>
@@ -1634,7 +1705,9 @@ export default function LandingPage({ session }) {
                           ? "lp-store-pill--steam"
                           : item.tone === "epic"
                             ? "lp-store-pill--epic"
-                            : ""
+                            : item.tone === "xbox"
+                              ? "lp-store-pill--xbox"
+                              : ""
                       }`}
                     >
                       {item.status}
@@ -1660,12 +1733,12 @@ export default function LandingPage({ session }) {
             onMouseLeave={handleTiltLeave}
             className="lp-cta-panel"
           >
-            <p className="lp-section-kicker">READY FOR LAUNCH // STEAM + EPIC</p>
+            <p className="lp-section-kicker">READY FOR LAUNCH // STEAM + EPIC + XBOX</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-5xl">
               Lock your next game deal.
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[var(--gp-muted)] sm:text-base">
-              Track the exact Steam & Epic editions you want, preview trailers & OST themes on hover, inspect regional price history, and get notified the moment your target hits.
+              Track the exact Steam, Epic & Xbox editions you want, preview 1080p trailers & OST themes on hover, inspect regional price history, and get notified the moment your target hits.
             </p>
             <div className="mt-8 flex justify-center">
               <BlindsButton as={Link} to="/dashboard" variant="primary" className="px-9 py-4 text-sm font-bold">
@@ -1680,7 +1753,7 @@ export default function LandingPage({ session }) {
         <div className="lp-container flex flex-col items-center justify-between gap-3 sm:flex-row">
           <div className="flex items-center gap-2.5">
             <GamePulseLogo size={24} />
-            <span>GamePulse · Steam & Epic Games Deal Intelligence</span>
+            <span>GamePulse · Steam, Epic Games & Xbox Deal Intelligence</span>
           </div>
           <span className="font-mono-num text-[11px]">
             Native Regional Pricing · 6h Automated Scans · Resend Alerts

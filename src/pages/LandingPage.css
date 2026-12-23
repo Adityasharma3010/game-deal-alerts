@@ -99,6 +99,18 @@
   color: #00ff88;
 }
 
+.lp-store-pill--xbox {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+
+.lp-tab-btn--xbox-active {
+  color: #041019;
+  background: linear-gradient(135deg, #10b981, #34d399);
+  border-color: #34d399;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.4);
+}
+
 /* Hero Section — Leonida Cinema Stage */
 .lp-hero {
   position: relative;
