@@ -572,9 +572,17 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 placeholder={
                   storefront === "epic"
                     ? "Search Epic Games Store (e.g. Cyberpunk 2077)..."
-                    : "Search Steam catalog (e.g. Cyberpunk 2077)..."
+                    : storefront === "xbox"
+                      ? "Search Xbox Store (e.g. Grand Theft Auto VI)..."
+                      : "Search Steam catalog (e.g. Cyberpunk 2077)..."
                 }
-                aria-label={storefront === "epic" ? "Search Epic games" : "Search Steam games"}
+                aria-label={
+                  storefront === "epic"
+                    ? "Search Epic games"
+                    : storefront === "xbox"
+                      ? "Search Xbox games"
+                      : "Search Steam games"
+                }
                 minLength={2}
                 maxLength={100}
               />
@@ -584,7 +592,13 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 className="shrink-0 rounded-xl px-5 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
                 disabled={loadingSearch}
               >
-                {loadingSearch ? "SCANNING..." : storefront === "epic" ? "SCAN EPIC" : "SCAN STEAM"}
+                {loadingSearch
+                  ? "SCANNING..."
+                  : storefront === "epic"
+                    ? "SCAN EPIC"
+                    : storefront === "xbox"
+                      ? "SCAN XBOX"
+                      : "SCAN STEAM"}
               </BlindsButton>
             </form>
 
@@ -616,7 +630,9 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       <span className="mt-1 block text-xs text-slate-500">
                         {storefront === "epic"
                           ? `Epic Store · ${game.currency || "USD"} ${game.currentPrice ?? "—"}`
-                          : `Steam app ID: ${game.steamAppId}`}
+                          : storefront === "xbox"
+                            ? `Xbox Store · ${game.currency || regionCode} ${game.currentPrice ?? "TBA"}`
+                            : `Steam app ID: ${game.steamAppId}`}
                       </span>
                     </span>
 
@@ -644,7 +660,11 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       {selectedGame.title}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      App ID: {selectedGame.steamAppId}
+                      {storefront === "epic"
+                        ? `Epic Store ID: ${selectedGame.id}`
+                        : storefront === "xbox"
+                          ? `Xbox Product ID: ${selectedGame.id}`
+                          : `App ID: ${selectedGame.steamAppId}`}
                     </p>
                   </div>
                   <button
@@ -675,18 +695,28 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                   htmlFor="game-edition"
                   className="mb-2 block text-sm font-medium text-slate-200"
                 >
-                  Steam purchase option / edition
+                  {storefront === "epic"
+                    ? "Epic Games Store listing / edition"
+                    : storefront === "xbox"
+                      ? "Xbox / Microsoft Store edition"
+                      : "Steam purchase option / edition"}
                 </label>
 
                 <Select
                   value={edition}
                   onChange={setEdition}
                   disabled={loadingDetails || !editions.length}
-                  ariaLabel="Steam purchase option or edition"
+                  ariaLabel={
+                    storefront === "epic"
+                      ? "Epic Games Store listing or edition"
+                      : storefront === "xbox"
+                        ? "Xbox or Microsoft Store edition"
+                        : "Steam purchase option or edition"
+                  }
                   placeholder={
                     loadingDetails
-                      ? "Verifying Steam listing..."
-                      : "Select a Steam edition"
+                      ? `Verifying ${storefront === "epic" ? "Epic" : storefront === "xbox" ? "Xbox" : "Steam"} listing...`
+                      : `Select ${storefront === "epic" ? "an Epic" : storefront === "xbox" ? "an Xbox" : "a Steam"} edition`
                   }
                   options={editions.map((option) => ({
                     value: option.id,
@@ -698,9 +728,13 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                 />
 
                 <p className="mt-2 text-xs leading-5 text-slate-500">
-                  {editions.some((option) => option.id === edition && !option.packageId)
-                    ? `Upcoming or unlisted on Steam (no purchase package yet) — GamePulse will watch App ID ${selectedGame?.steamAppId} and automatically link its first listing when pricing goes live.`
-                    : "Options come from the selected Steam game's purchase data. If Steam does not expose edition options, only the verified base-game listing is offered."}
+                  {storefront === "epic"
+                    ? "Listing and price come directly from the selected Epic Games Store offer."
+                    : storefront === "xbox"
+                      ? "Listing and regional price come directly from Microsoft's Xbox Display Catalog. Editions (Standard, Deluxe, Ultimate) appear as separate selectable results."
+                      : editions.some((option) => option.id === edition && !option.packageId)
+                        ? `Upcoming or unlisted on Steam (no purchase package yet) — GamePulse will watch App ID ${selectedGame?.steamAppId} and automatically link its first listing when pricing goes live.`
+                        : "Options come from the selected Steam game's purchase data. If Steam does not expose edition options, only the verified base-game listing is offered."}
                 </p>
               </div>
 

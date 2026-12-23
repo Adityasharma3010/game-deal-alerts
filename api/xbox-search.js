@@ -48,14 +48,14 @@ function extractBestPrice(product, expectedCurrency) {
       const actions = Array.isArray(avail?.Actions) ? avail.Actions : [];
       const isPurchase = actions.includes("Purchase");
 
-      if (currency === expectedCurrency && listPrice > 0 && isPurchase) {
+      if (currency === expectedCurrency && listPrice >= 0 && isPurchase) {
         return {
           currency,
           currentPrice: Math.round(listPrice * 100) / 100,
           originalPrice: Number.isFinite(msrp) && msrp > listPrice ? Math.round(msrp * 100) / 100 : null,
         };
       }
-      if (!fallback && currency === expectedCurrency && listPrice > 0) {
+      if (!fallback && currency === expectedCurrency && listPrice >= 0) {
         fallback = {
           currency,
           currentPrice: Math.round(listPrice * 100) / 100,
@@ -112,25 +112,43 @@ export default async function handler(req, res) {
   }
 
   try {
-    const suggestUrl = new URL(XBOX_AUTOSUGGEST_URL);
-    suggestUrl.searchParams.set("market", cc);
-    suggestUrl.searchParams.set("languages", `en-${cc},en-US`);
-    suggestUrl.searchParams.set("productFamilyNames", "Games");
-    suggestUrl.searchParams.set("query", q);
+    // Microsoft Display Catalog autosuggest returns only 1 product per query,
+    // so fan out across common edition suffixes in parallel to surface all editions (Standard, Deluxe, Ultimate, etc.).
+    const queries = [
+      q,
+      `${q} ultimate`,
+      `${q} deluxe`,
+      `${q} edition`,
+      `${q} gold`,
+      `${q} complete`,
+    ];
+    const suggestResponses = await Promise.all(
+      queries.map((term) => {
+        const suggestUrl = new URL(XBOX_AUTOSUGGEST_URL);
+        suggestUrl.searchParams.set("market", cc);
+        suggestUrl.searchParams.set("languages", `en-${cc},en-US`);
+        suggestUrl.searchParams.set("productFamilyNames", "Games");
+        suggestUrl.searchParams.set("query", term);
+        return fetch(suggestUrl, {
+          headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+          signal: AbortSignal.timeout(5000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+      }),
+    );
 
-    const suggestRes = await fetch(suggestUrl, {
-      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!suggestRes.ok) {
-      return res.status(502).json({ error: `Xbox autosuggest returned ${suggestRes.status}` });
+    const seenIds = new Set();
+    const ids = [];
+    for (const sJson of suggestResponses) {
+      for (const p of sJson?.Results?.[0]?.Products || []) {
+        const pid = p?.ProductId;
+        if (pid && !seenIds.has(pid)) {
+          seenIds.add(pid);
+          ids.push(pid);
+        }
+      }
     }
-
-    const suggestJson = await suggestRes.json();
-    const ids = (suggestJson?.Results?.[0]?.Products || [])
-      .map((p) => p?.ProductId)
-      .filter(Boolean)
-      .slice(0, 8);
 
     if (ids.length === 0) {
       res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
