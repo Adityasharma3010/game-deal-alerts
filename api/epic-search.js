@@ -162,11 +162,24 @@ export default async function handler(req, res) {
             .then((json) => {
               const name = String(json?.productName || json?._title || "").trim();
               if (!name) return null;
+              const pages = Array.isArray(json?.pages) ? json.pages : [];
+              let coverImageUrl = null;
+              for (const page of pages) {
+                const d = page?.data;
+                if (!d) continue;
+                coverImageUrl =
+                  d?.hero?.backgroundImageUrl ||
+                  d?.carousel?.items?.find((it) => it?.image?.src)?.image?.src ||
+                  d?.about?.image?.src ||
+                  d?.hero?.portraitBackgroundImageUrl ||
+                  null;
+                if (coverImageUrl) break;
+              }
               return {
                 id: `epic-slug-${slug}`,
                 store: "epic",
                 title: name,
-                coverImageUrl: null,
+                coverImageUrl,
                 currentPrice: null,
                 originalPrice: null,
                 discountPercent: 0,

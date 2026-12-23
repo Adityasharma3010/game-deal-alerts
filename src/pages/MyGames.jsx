@@ -239,7 +239,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
   const epicProductUrl = snapshot?.store_product?.product_url || "";
 
   useEffect(() => {
-    if (!hovered || media) return undefined;
+    if ((!hovered && game.coverImageUrl) || media) return undefined;
     let active = true;
 
     const fetchSteamMedia = () =>
@@ -301,7 +301,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
       })
       .catch(() => { /* fallback to static artwork */ });
     return () => { active = false; };
-  }, [hovered, media, mediaMode, mediaCacheKey, game.steamAppId, game.title, game.gmgRegionCode, epicProductUrl, hasSteamRule, hasEpicRule, hasXboxRule]);
+  }, [hovered, media, mediaMode, mediaCacheKey, game.coverImageUrl, game.steamAppId, game.title, game.gmgRegionCode, epicProductUrl, hasSteamRule, hasEpicRule, hasXboxRule]);
 
   useEffect(() => {
     if (!hovered || !game.title || themeAudio) return undefined;
@@ -487,6 +487,8 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     return "CUSTOM ALERT";
   };
 
+  const displayPoster = game.coverImageUrl || media?.trailerPoster || media?.screenshots?.[0] || null;
+
   return (
     <TiltCard
       as="article"
@@ -513,9 +515,9 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
         className="relative flex h-full flex-col justify-between"
       >
         {/* Full-Bleed Cinematic Poster / Hover Trailer & Screenshot Stage */}
-        {game.coverImageUrl ? (
+        {displayPoster ? (
           <img
-            src={game.coverImageUrl}
+            src={displayPoster}
             alt={`${game.title} artwork`}
             loading="lazy"
             data-card-artwork

@@ -6,7 +6,8 @@ const SPOTIFY_SEARCH_URL = "https://api.spotify.com/v1/search";
 function cleanGameTitle(title) {
   return String(title || "")
     .replace(/[™®©]/g, "")
-    .replace(/\b(ultimate|deluxe|premium|complete|definitive|enhanced|edition|goty)\b/gi, "")
+    .replace(/\bdirector'?s?\s+cut\b/gi, "")
+    .replace(/\b(ultimate|deluxe|digital|premium|complete|definitive|enhanced|remastered|anniversary|special|collector'?s?|edition|goty)\b/gi, "")
     .replace(/\s+/g, " ")
     .trim();
 }
