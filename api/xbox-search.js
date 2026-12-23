@@ -100,13 +100,41 @@ export function normalizeXboxProducts(products, regionCode) {
     .filter(Boolean);
 }
 
-const ARABIC_TO_ROMAN = {
-  2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII",
-  8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII", 13: "XIII", 14: "XIV", 15: "XV",
-};
-const ROMAN_TO_ARABIC = Object.fromEntries(
-  Object.entries(ARABIC_TO_ROMAN).map(([num, rom]) => [rom.toLowerCase(), num]),
-);
+function toRoman(num) {
+  let n = Number(num);
+  if (!Number.isInteger(n) || n < 2 || n > 39) return null;
+  const pairs = [
+    [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"],
+  ];
+  let out = "";
+  for (const [val, sym] of pairs) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
+}
+
+function fromRoman(str) {
+  const s = String(str || "").toUpperCase();
+  if (!/^(?:X{0,3})(?:IX|IV|V?I{0,3})$/.test(s) || !s) return null;
+  const vals = { I: 1, V: 5, X: 10 };
+  let total = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    const cur = vals[s[i]];
+    const next = vals[s[i + 1]] || 0;
+    total += cur < next ? -cur : cur;
+  }
+  return total >= 2 && total <= 39 ? String(total) : null;
+}
+
+const ROMAN_WORD_RE = /\b(x{0,3}(?:ix|iv|v?i{0,3}))\b/gi;
+function hasRomanNumeral(text) {
+  const words = String(text || "").split(/[^a-zA-Z]+/).filter(Boolean);
+  return words.some((w) => fromRoman(w) !== null);
+}
+
 const ALIAS_MAP = [
   [/\bgta\b/gi, "Grand Theft Auto"],
   [/\brdr\b/gi, "Red Dead Redemption"],
@@ -125,10 +153,10 @@ function expandSearchVariants(raw) {
     }
   }
   for (const term of [...variants]) {
-    const toRoman = term.replace(/\b([2-9]|1[0-5])\b/g, (m) => ARABIC_TO_ROMAN[m] || m);
-    if (toRoman !== term) variants.add(toRoman);
-    const toArabic = term.replace(/\b(ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)\b/gi, (m) => ROMAN_TO_ARABIC[m.toLowerCase()] || m);
-    if (toArabic !== term) variants.add(toArabic);
+    const toRomanTerm = term.replace(/\b([2-9]|[1-3]\d)\b/g, (m) => toRoman(m) || m);
+    if (toRomanTerm !== term) variants.add(toRomanTerm);
+    const toArabicTerm = term.replace(ROMAN_WORD_RE, (m) => fromRoman(m) || m);
+    if (toArabicTerm !== term) variants.add(toArabicTerm);
   }
   return [...variants].slice(0, 4);
 }
@@ -196,9 +224,7 @@ async function handleXboxMedia(req, res) {
   try {
     if (!bigId) {
       const baseVariants = expandSearchVariants(title);
-      const romanVariants = baseVariants.filter((v) =>
-        /\b(ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)\b/i.test(v),
-      );
+      const romanVariants = baseVariants.filter((v) => hasRomanNumeral(v));
       const ordered = [...new Set([title, ...romanVariants, ...baseVariants])];
       for (const term of ordered) {
         const suggestUrl = new URL(XBOX_AUTOSUGGEST_URL);
@@ -269,9 +295,7 @@ export default async function handler(req, res) {
     // Microsoft Display Catalog autosuggest is strict on exact phrasing/Roman numerals and returns 1 product per query.
     const baseVariants = expandSearchVariants(q);
     // Prefer the longest expanded Roman-numeral variant when fanning out edition suffixes (Microsoft's catalog indexes full titles + Roman numerals).
-    const romanVariants = baseVariants.filter((v) =>
-      /\b(ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)\b/i.test(v),
-    );
+    const romanVariants = baseVariants.filter((v) => hasRomanNumeral(v));
     const primaryBase =
       (romanVariants.length ? romanVariants : baseVariants).sort((a, b) => b.length - a.length)[0] ||
       q;
