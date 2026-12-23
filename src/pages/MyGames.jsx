@@ -263,7 +263,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     const fetchXboxMedia = () =>
       game.title
         ? fetch(
-            `/api/xbox-media?title=${encodeURIComponent(game.title)}&cc=${encodeURIComponent(
+            `/api/xbox-search?mode=media&title=${encodeURIComponent(game.title)}&cc=${encodeURIComponent(
               String(game.gmgRegionCode || "IN").toUpperCase(),
             )}${
               epicProductUrl && epicProductUrl.includes("xbox.com")
