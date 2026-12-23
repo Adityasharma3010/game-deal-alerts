@@ -201,6 +201,8 @@ export default function LandingPage({ session }) {
   const [steamDeals, setSteamDeals] = useState([]);
   const [epicDeals, setEpicDeals] = useState([]);
   const [xboxDeals, setXboxDeals] = useState([]);
+  const [psDeals, setPsDeals] = useState([]);
+  const [psPlusMonthly, setPsPlusMonthly] = useState({ monthLabel: null, announcementUrl: null, games: [] });
   const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
   const [loadedRegion, setLoadedRegion] = useState(null);
   const loadingFeed = loadedRegion !== region;
@@ -275,7 +277,20 @@ export default function LandingPage({ session }) {
       ),
     );
 
-    Promise.all([steamReq, epicFreeReq, epicDealsReq, xboxDealsReq]).then(([steamJson, freeJson, epicList, xboxList]) => {
+    const psDealsReq = fetch(`/api/xbox-search?store=ps&mode=deals&cc=${encodeURIComponent(region)}`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : { games: [] }))
+      .catch(() => ({ games: [] }));
+
+    const psMonthlyReq = fetch(`/api/xbox-search?store=ps&mode=monthly&cc=${encodeURIComponent(region)}`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : { games: [] }))
+      .catch(() => ({ games: [] }));
+
+    Promise.all([steamReq, epicFreeReq, epicDealsReq, xboxDealsReq, psDealsReq, psMonthlyReq]).then(
+      ([steamJson, freeJson, epicList, xboxList, psJson, psMonthlyJson]) => {
       if (controller.signal.aborted) return;
       setSteamDeals(
         (steamJson?.deals || []).slice(0, 6).map((d) => ({
@@ -320,6 +335,24 @@ export default function LandingPage({ session }) {
           storeUrl: g.storeUrl,
         })),
       );
+      setPsDeals(
+        (psJson?.games || []).map((g) => ({
+          id: `ps-${g.id}`,
+          store: "ps",
+          title: g.title,
+          coverImageUrl: g.coverImageUrl,
+          currentPrice: g.currentPrice,
+          originalPrice: g.originalPrice,
+          discountPercent: g.discountPercent || 0,
+          currency: g.currency || regionInfo.currency,
+          storeUrl: g.storeUrl,
+        })),
+      );
+      setPsPlusMonthly({
+        monthLabel: psMonthlyJson?.monthLabel || null,
+        announcementUrl: psMonthlyJson?.announcementUrl || null,
+        games: psMonthlyJson?.games || [],
+      });
       setLoadedRegion(region);
     });
 
@@ -392,7 +425,7 @@ export default function LandingPage({ session }) {
     setCompareQuery(clean);
   }, []);
 
-  // Multi-game Hero Telemetry list (up to 6 live games across Steam + Epic + Xbox)
+  // Multi-game Hero Telemetry list (up to 6 live games across Steam + Epic + Xbox + PS)
   const heroGamesList = useMemo(() => {
     const freeCards = (epicFree.freeNow || []).map((g) => ({
       id: `hero-free-${g.id}`,
@@ -408,18 +441,20 @@ export default function LandingPage({ session }) {
     if (heroStoreTab === "steam") return steamDeals.slice(0, 5);
     if (heroStoreTab === "epic") return epicPool.slice(0, 5);
     if (heroStoreTab === "xbox") return xboxDeals.slice(0, 5);
+    if (heroStoreTab === "ps") return psDeals.slice(0, 5);
 
     const mixed = [];
-    const maxLen = Math.max(steamDeals.length, epicPool.length, xboxDeals.length);
+    const maxLen = Math.max(steamDeals.length, epicPool.length, xboxDeals.length, psDeals.length);
     for (let i = 0; i < maxLen && mixed.length < 6; i += 1) {
       if (steamDeals[i] && mixed.length < 6) mixed.push(steamDeals[i]);
       if (epicPool[i] && mixed.length < 6) mixed.push(epicPool[i]);
       if (xboxDeals[i] && mixed.length < 6) mixed.push(xboxDeals[i]);
+      if (psDeals[i] && mixed.length < 6) mixed.push(psDeals[i]);
     }
     return mixed;
-  }, [steamDeals, epicDeals, xboxDeals, epicFree.freeNow, heroStoreTab, regionInfo.currency]);
+  }, [steamDeals, epicDeals, xboxDeals, psDeals, epicFree.freeNow, heroStoreTab, regionInfo.currency]);
 
-  // Interleave Steam + Epic + Xbox deals for the Triple-Store Radar grid
+  // Interleave Steam + Epic + Xbox + PlayStation deals for the 4-Store Radar grid
   const visibleFeed = useMemo(() => {
     const freeCards = (epicFree.freeNow || []).map((g) => ({
       id: `epic-free-${g.id}`,
@@ -437,16 +472,18 @@ export default function LandingPage({ session }) {
     if (storeFilter === "steam") return steamDeals.slice(0, 6);
     if (storeFilter === "epic") return epicCombined.slice(0, 6);
     if (storeFilter === "xbox") return xboxDeals.slice(0, 6);
+    if (storeFilter === "ps") return psDeals.slice(0, 6);
 
     const mixed = [];
-    const maxLen = Math.max(steamDeals.length, epicCombined.length, xboxDeals.length);
+    const maxLen = Math.max(steamDeals.length, epicCombined.length, xboxDeals.length, psDeals.length);
     for (let i = 0; i < maxLen && mixed.length < 6; i += 1) {
       if (steamDeals[i] && mixed.length < 6) mixed.push(steamDeals[i]);
       if (epicCombined[i] && mixed.length < 6) mixed.push(epicCombined[i]);
       if (xboxDeals[i] && mixed.length < 6) mixed.push(xboxDeals[i]);
+      if (psDeals[i] && mixed.length < 6) mixed.push(psDeals[i]);
     }
     return mixed;
-  }, [steamDeals, epicDeals, xboxDeals, epicFree.freeNow, storeFilter, regionInfo.currency]);
+  }, [steamDeals, epicDeals, xboxDeals, psDeals, epicFree.freeNow, storeFilter, regionInfo.currency]);
 
   const activeAlert = useMemo(
     () => ALERT_RULES_DATA.find((a) => a.id === activeAlertId) || ALERT_RULES_DATA[0],
@@ -883,7 +920,7 @@ export default function LandingPage({ session }) {
                   Storefronts
                 </p>
                 <p className="mt-1 font-display text-xl font-extrabold text-[var(--gp-accent)]">
-                  Steam · Epic · Xbox
+                  Steam · Epic · Xbox · PS
                 </p>
               </div>
               <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5">
@@ -920,6 +957,7 @@ export default function LandingPage({ session }) {
                   { id: "steam", label: "STEAM" },
                   { id: "epic", label: "EPIC" },
                   { id: "xbox", label: "XBOX" },
+                  { id: "ps", label: "PS" },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -931,7 +969,9 @@ export default function LandingPage({ session }) {
                           ? "lp-tab-btn--epic-active"
                           : tab.id === "xbox"
                             ? "lp-tab-btn--xbox-active"
-                            : "lp-tab-btn--active"
+                            : tab.id === "ps"
+                              ? "lp-tab-btn--ps-active"
+                              : "lp-tab-btn--active"
                         : ""
                     }`}
                   >
@@ -982,10 +1022,12 @@ export default function LandingPage({ session }) {
                                 ? "text-[#c084fc]"
                                 : g.store === "xbox"
                                   ? "text-emerald-400"
-                                  : "text-[#00f0ff]"
+                                  : g.store === "ps"
+                                    ? "text-indigo-300"
+                                    : "text-[#00f0ff]"
                             }`}
                           >
-                            {g.store === "epic" ? "EPIC" : g.store === "xbox" ? "XBOX" : "STEAM"}
+                            {g.store === "epic" ? "EPIC" : g.store === "xbox" ? "XBOX" : g.store === "ps" ? "PS" : "STEAM"}
                           </span>
                           {g.isFreeDrop && (
                             <span className="font-mono-num text-[9px] font-extrabold text-[#00ff88]">
@@ -1221,10 +1263,10 @@ export default function LandingPage({ session }) {
         <div className="lp-container">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="lp-section-kicker">01 // LIVE DUAL-STORE FEED</p>
+              <p className="lp-section-kicker">01 // LIVE 4-STORE FEED</p>
               <h2 className="lp-section-title">
                 <TypewriterText
-                  text={lang === "hi" ? "स्टीम, एपिक और एक्सबॉक्स — लाइव डील्स" : "Steam, Epic & Xbox, Live in One Feed."}
+                  text={lang === "hi" ? "स्टीम, एपिक, एक्सबॉक्स और प्लेस्टेशन — लाइव डील्स" : "Steam, Epic, Xbox & PlayStation, Live in One Feed."}
                   triggerKey={lang}
                 />
               </h2>
@@ -1236,6 +1278,7 @@ export default function LandingPage({ session }) {
                 { id: "steam", label: "STEAM" },
                 { id: "epic", label: "EPIC" },
                 { id: "xbox", label: "XBOX" },
+                { id: "ps", label: "PS" },
               ].map((sf) => (
                 <button
                   key={sf.id}
@@ -1247,7 +1290,9 @@ export default function LandingPage({ session }) {
                         ? "lp-tab-btn--epic-active"
                         : sf.id === "xbox"
                           ? "lp-tab-btn--xbox-active"
-                          : "lp-tab-btn--active"
+                          : sf.id === "ps"
+                            ? "lp-tab-btn--ps-active"
+                            : "lp-tab-btn--active"
                       : ""
                   }`}
                 >
@@ -1300,10 +1345,12 @@ export default function LandingPage({ session }) {
                               ? "lp-store-pill--epic"
                               : deal.store === "xbox"
                                 ? "lp-store-pill--xbox"
-                                : "lp-store-pill--steam"
+                                : deal.store === "ps"
+                                  ? "lp-store-pill--ps"
+                                  : "lp-store-pill--steam"
                           }`}
                         >
-                          {deal.store === "epic" ? "EPIC GAMES" : deal.store === "xbox" ? "XBOX STORE" : "STEAM"}
+                          {deal.store === "epic" ? "EPIC GAMES" : deal.store === "xbox" ? "XBOX STORE" : deal.store === "ps" ? "PS STORE" : "STEAM"}
                         </span>
                         {deal.isFreeDrop && (
                           <span className="lp-store-pill lp-store-pill--live">FREE DROP</span>
@@ -1340,7 +1387,7 @@ export default function LandingPage({ session }) {
                           rel="noreferrer"
                           className="font-mono-num text-[11px] font-bold text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
                         >
-                          {deal.store === "epic" ? "Epic Store ↗" : deal.store === "xbox" ? "Xbox Store ↗" : "Steam Store ↗"}
+                          {deal.store === "epic" ? "Epic Store ↗" : deal.store === "xbox" ? "Xbox Store ↗" : deal.store === "ps" ? "PS Store ↗" : "Steam Store ↗"}
                         </a>
                         <Link
                           to="/dashboard"
@@ -1676,6 +1723,72 @@ export default function LandingPage({ session }) {
                 <p className="mt-2 text-xs leading-relaxed text-[var(--gp-muted)]">{item.desc}</p>
               </div>
             ))}
+          </div>
+
+          {/* LIVE PS PLUS MONTHLY FREE-TO-KEEP GAMES */}
+          <div id="ps-plus-monthly" className="lp-panel p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="lp-section-kicker" style={{ color: "#a5b4fc" }}>
+                  03D // PS PLUS ESSENTIAL · FREE TO KEEP
+                </p>
+                <h3 className="mt-1 font-display text-2xl font-extrabold">
+                  {psPlusMonthly.monthLabel
+                    ? `${psPlusMonthly.monthLabel} Monthly Games`
+                    : "PS Plus Monthly Free Games"}
+                </h3>
+              </div>
+              {psPlusMonthly.announcementUrl && (
+                <a
+                  href={psPlusMonthly.announcementUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="lp-store-pill lp-store-pill--ps hover:border-indigo-300"
+                >
+                  PS BLOG ↗
+                </a>
+              )}
+            </div>
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {psPlusMonthly.games.length === 0 ? (
+                <p className="text-sm text-[var(--gp-muted)]">
+                  Fetching this month&apos;s PlayStation Plus Essential lineup from PlayStation Blog...
+                </p>
+              ) : (
+                psPlusMonthly.games.map((game) => (
+                  <a
+                    key={game.id}
+                    href={game.storeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-3.5 rounded-2xl border border-indigo-400/30 bg-[var(--gp-bg-elevated)] p-3.5 transition hover:border-indigo-300"
+                  >
+                    {game.coverImageUrl && (
+                      <img
+                        src={game.coverImageUrl}
+                        alt={game.title}
+                        loading="lazy"
+                        className="h-16 w-24 shrink-0 rounded-xl object-cover"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono-num text-[10px] font-extrabold text-indigo-300">
+                        FREE TO KEEP · PS PLUS
+                      </span>
+                      <p className="mt-0.5 truncate font-display text-sm font-bold">
+                        {game.title}
+                      </p>
+                      <p className="text-xs text-[var(--gp-muted)]">
+                        {game.originalPrice
+                          ? `Worth ${formatMoney(game.originalPrice, game.currency)} · Claim on PS Store ↗`
+                          : "Claim on PS Store ↗"}
+                      </p>
+                    </div>
+                  </a>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </section>

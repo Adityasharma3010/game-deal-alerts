@@ -336,3 +336,97 @@ export async function fetchPlayStationMedia({ title, psUrl, regionCode = "IN" })
     screenshots,
   };
 }
+
+const PS_BLOG_RSS_URL = "https://blog.playstation.com/tag/playstation-plus/feed/";
+
+function decodeHtmlEntities(str) {
+  return String(str || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&#8217;|&rsquo;/g, "’")
+    .replace(/&#8216;|&lsquo;/g, "‘")
+    .replace(/&#8211;|&ndash;/g, "–")
+    .replace(/&#8212;|&mdash;/g, "—")
+    .replace(/&#038;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
+  const cc = String(regionCode || "IN").trim().toUpperCase();
+  const res = await fetch(PS_BLOG_RSS_URL, {
+    headers: { "User-Agent": UA },
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  if (!res?.ok) {
+    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [] };
+  }
+
+  const xml = await res.text();
+  const items = [...xml.matchAll(/<item>[\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>[\s\S]*?<\/item>/g)];
+  const monthlyItem = items.find((m) => /playstation plus monthly games for/i.test(m[1]));
+  if (!monthlyItem) {
+    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [] };
+  }
+
+  const announcementTitle = decodeHtmlEntities(monthlyItem[1]);
+  const announcementUrl = decodeHtmlEntities(monthlyItem[2]);
+  const match = announcementTitle.match(/Monthly Games for\s+([^:]+):\s*(.+)$/i);
+  const monthLabel = match?.[1]?.trim() || null;
+  const rawList = match?.[2] || "";
+  const titles = rawList
+    .split(/,\s*|\s+and\s+/i)
+    .map((t) => decodeHtmlEntities(t).replace(/\.$/, "").trim())
+    .filter((t) => t.length >= 2)
+    .slice(0, 4);
+
+  const games = await Promise.all(
+    titles.map(async (title) => {
+      const results = await searchPlayStationGames(title, cc).catch(() => []);
+      const target = normalizeStrictTitle(title);
+      const hit =
+        results.find((g) => normalizeStrictTitle(g.title) === target) ||
+        results.find((g) => normalizeStrictTitle(g.title).startsWith(`${target} `)) ||
+        results[0] ||
+        null;
+      return {
+        id: hit?.id || `ps-plus-${target.replace(/\s+/g, "-")}`,
+        store: "ps",
+        title,
+        coverImageUrl: hit?.coverImageUrl || null,
+        currentPrice: 0,
+        originalPrice: hit?.currentPrice && hit.currentPrice > 0 ? hit.currentPrice : null,
+        discountPercent: 100,
+        currency: getRegionCurrencyCode(cc) || "INR",
+        storeUrl: hit?.storeUrl || announcementUrl || `https://store.playstation.com/en-${cc.toLowerCase()}/search/${encodeURIComponent(title)}`,
+        isPsPlusMonthly: true,
+      };
+    }),
+  );
+
+  return { monthLabel, announcementTitle, announcementUrl, games };
+}
+
+const PS_FEATURED_QUERIES = ["Cyberpunk 2077", "Alan Wake 2", "Elden Ring", "God of War"];
+
+export async function fetchPlayStationFeaturedDeals(regionCode = "IN") {
+  const cc = String(regionCode || "IN").trim().toUpperCase();
+  const batches = await Promise.all(
+    PS_FEATURED_QUERIES.map((q) => searchPlayStationGames(q, cc).catch(() => [])),
+  );
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < batches.length; i += 1) {
+    const target = normalizeStrictTitle(PS_FEATURED_QUERIES[i]);
+    const pick =
+      batches[i].find((g) => g.currentPrice && g.currentPrice > 0 && normalizeStrictTitle(g.title) === target) ||
+      batches[i].find((g) => g.currentPrice && g.currentPrice > 0 && normalizeStrictTitle(g.title).startsWith(target)) ||
+      batches[i].find((g) => g.currentPrice && g.currentPrice > 0);
+    if (pick && !seen.has(pick.id)) {
+      seen.add(pick.id);
+      out.push(pick);
+    }
+  }
+  return out;
+}

@@ -109,6 +109,12 @@
   color: #a5b4fc;
 }
 
+.lp-tab-btn--ps-active {
+  border-color: rgba(99, 102, 241, 0.65);
+  background: rgba(99, 102, 241, 0.22);
+  color: #c7d2fe;
+}
+
 .lp-tab-btn--xbox-active {
   color: #041019;
   background: linear-gradient(135deg, #10b981, #34d399);

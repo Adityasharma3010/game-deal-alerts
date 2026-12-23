@@ -1,5 +1,11 @@
 import { getRegionCurrencyCode } from "./_lib/region-currency.js";
-import { exchangeNpssoForAccessToken, fetchPlayStationMedia, searchPlayStationGames } from "./_lib/ps-store.js";
+import {
+  exchangeNpssoForAccessToken,
+  fetchPlayStationFeaturedDeals,
+  fetchPlayStationMedia,
+  fetchPsPlusMonthlyGames,
+  searchPlayStationGames,
+} from "./_lib/ps-store.js";
 
 const XBOX_AUTOSUGGEST_URL = "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest";
 const XBOX_CATALOG_URL = "https://displaycatalog.mp.microsoft.com/v7.0/products";
@@ -301,6 +307,16 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Valid two-letter country code is required." });
     }
     try {
+      if (req.query?.mode === "monthly") {
+        const monthly = await fetchPsPlusMonthlyGames(cc);
+        res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+        return res.status(200).json(monthly);
+      }
+      if (req.query?.mode === "deals") {
+        const games = await fetchPlayStationFeaturedDeals(cc);
+        res.setHeader("Cache-Control", "public, s-maxage=1800, stale-while-revalidate=7200");
+        return res.status(200).json({ regionCode: cc, source: "ps-store-featured", games });
+      }
       if (req.query?.mode === "media") {
         const title = String(req.query?.title || "").trim();
         const psUrl = String(req.query?.url || "").trim();
