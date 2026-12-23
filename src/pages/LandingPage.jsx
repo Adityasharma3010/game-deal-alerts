@@ -769,7 +769,7 @@ export default function LandingPage({ session }) {
           <div className="flex items-center gap-2.5">
             <LanguageSwitch />
             <ThemeToggle />
-            <BlindsButton as={Link} to="/overview" variant="primary" className="px-5 py-2.5 text-xs">
+            <BlindsButton as={Link} to="/dashboard" variant="primary" className="px-5 py-2.5 text-xs">
               {session ? (lang === "hi" ? "डैशबोर्ड" : "Dashboard") : lang === "hi" ? "रडार खोलें" : "Enter Radar"}
             </BlindsButton>
           </div>
@@ -810,7 +810,7 @@ export default function LandingPage({ session }) {
             </p>
 
             <div className="lp-hero-stagger mt-7 flex flex-wrap items-center gap-4">
-              <BlindsButton as={Link} to="/overview" variant="primary" className="px-8 py-4 text-sm font-bold">
+              <BlindsButton as={Link} to="/dashboard" variant="primary" className="px-8 py-4 text-sm font-bold">
                 {session
                   ? lang === "hi"
                     ? "मेरा रडार खोलें"
@@ -1280,7 +1280,7 @@ export default function LandingPage({ session }) {
                           {deal.store === "epic" ? "Epic Store ↗" : "Steam Store ↗"}
                         </a>
                         <Link
-                          to="/overview"
+                          to="/dashboard"
                           className="font-mono-num text-[11px] font-bold text-[var(--gp-accent)] hover:underline"
                         >
                           Track Edition →
@@ -1668,7 +1668,7 @@ export default function LandingPage({ session }) {
               Track the exact Steam & Epic editions you want, preview trailers & OST themes on hover, inspect regional price history, and get notified the moment your target hits.
             </p>
             <div className="mt-8 flex justify-center">
-              <BlindsButton as={Link} to="/overview" variant="primary" className="px-9 py-4 text-sm font-bold">
+              <BlindsButton as={Link} to="/dashboard" variant="primary" className="px-9 py-4 text-sm font-bold">
                 {session ? "Open Dashboard" : "Enter Dashboard"}
               </BlindsButton>
             </div>
