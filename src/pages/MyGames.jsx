@@ -238,7 +238,21 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
     }
   }, []);
 
-  const epicProductUrl = snapshot?.store_product?.product_url || "";
+  const epicProductUrl =
+    game.storeUrls?.epic ||
+    (snapshot?.store_product?.product_url?.includes("epicgames.com")
+      ? snapshot.store_product.product_url
+      : "");
+  const xboxProductUrl =
+    game.storeUrls?.xbox ||
+    (snapshot?.store_product?.product_url?.includes("xbox.com")
+      ? snapshot.store_product.product_url
+      : "");
+  const psProductUrl =
+    game.storeUrls?.ps ||
+    (snapshot?.store_product?.product_url?.includes("playstation.com")
+      ? snapshot.store_product.product_url
+      : "");
 
   useEffect(() => {
     if ((!hovered && game.coverImageUrl) || media) return undefined;
@@ -267,11 +281,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
         ? fetch(
             `/api/xbox-search?mode=media&title=${encodeURIComponent(game.title)}&cc=${encodeURIComponent(
               String(game.gmgRegionCode || "IN").toUpperCase(),
-            )}${
-              epicProductUrl && epicProductUrl.includes("xbox.com")
-                ? `&url=${encodeURIComponent(epicProductUrl)}`
-                : ""
-            }`,
+            )}${xboxProductUrl ? `&url=${encodeURIComponent(xboxProductUrl)}` : ""}`,
           ).then((res) =>
             res.ok ? res.json() : Promise.reject(new Error("xbox-media-failed")),
           )
@@ -282,11 +292,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
         ? fetch(
             `/api/xbox-search?store=ps&mode=media&title=${encodeURIComponent(game.title)}&cc=${encodeURIComponent(
               String(game.gmgRegionCode || "IN").toUpperCase(),
-            )}${
-              epicProductUrl && epicProductUrl.includes("playstation.com")
-                ? `&url=${encodeURIComponent(epicProductUrl)}`
-                : ""
-            }`,
+            )}${psProductUrl ? `&url=${encodeURIComponent(psProductUrl)}` : ""}`,
           ).then((res) =>
             res.ok ? res.json() : Promise.reject(new Error("ps-media-failed")),
           )
@@ -321,7 +327,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
       })
       .catch(() => { /* fallback to static artwork */ });
     return () => { active = false; };
-  }, [hovered, media, mediaMode, mediaCacheKey, game.coverImageUrl, game.steamAppId, game.title, game.gmgRegionCode, epicProductUrl, hasSteamRule, hasEpicRule, hasXboxRule, hasPsRule]);
+  }, [hovered, media, mediaMode, mediaCacheKey, game.coverImageUrl, game.steamAppId, game.title, game.gmgRegionCode, epicProductUrl, xboxProductUrl, psProductUrl, hasSteamRule, hasEpicRule, hasXboxRule, hasPsRule]);
 
   useEffect(() => {
     if (!hovered || !game.title || themeAudio) return undefined;
@@ -737,9 +743,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
               {hasEpicRule && (
                 <a
                   href={
-                    (snapshot?.store_product?.product_url?.includes("epicgames.com")
-                      ? snapshot.store_product.product_url
-                      : null) ||
+                    epicProductUrl ||
                     media?.epicUrl ||
                     `https://store.epicgames.com/en-US/browse?q=${encodeURIComponent(game.title)}`
                   }
@@ -756,9 +760,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
               {hasXboxRule && (
                 <a
                   href={
-                    (snapshot?.store_product?.product_url?.includes("xbox.com")
-                      ? snapshot.store_product.product_url
-                      : null) ||
+                    xboxProductUrl ||
                     `https://www.xbox.com/en-${regionCode.toLowerCase()}/search?q=${encodeURIComponent(game.title)}`
                   }
                   target="_blank"
@@ -774,9 +776,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
               {hasPsRule && (
                 <a
                   href={
-                    (snapshot?.store_product?.product_url?.includes("playstation.com")
-                      ? snapshot.store_product.product_url
-                      : null) ||
+                    psProductUrl ||
                     `https://store.playstation.com/en-${regionCode.toLowerCase()}/search/${encodeURIComponent(game.title)}`
                   }
                   target="_blank"

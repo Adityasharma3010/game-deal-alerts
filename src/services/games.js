@@ -320,11 +320,18 @@ export async function getMyTrackedGames() {
       steam_package_id,
       gmg_region_code,
       created_at,
+      updated_at,
       game:game_catalog (
         id,
         title,
         cover_image_url,
-        steam_app_id
+        steam_app_id,
+        store_products (
+          store,
+          product_url,
+          edition,
+          region_code
+        )
       ),
       alert_rules (
         id,
@@ -339,31 +346,60 @@ export async function getMyTrackedGames() {
     `,
     )
     .eq("user_id", user.id)
+    .order("updated_at", { ascending: false })
     .order("created_at", { ascending: false });
 
   if (error) throw error;
 
-  return (data ?? []).map((trackedGame) => ({
-    id: trackedGame.id,
-    gameId: trackedGame.game_id,
-    title: trackedGame.game?.title ?? "Unknown game",
-    edition: trackedGame.edition,
-    steamPackageId: trackedGame.steam_package_id ?? null,
-    gmgRegionCode: trackedGame.gmg_region_code ?? "IN",
-    coverImageUrl: trackedGame.game?.cover_image_url ?? null,
-    steamAppId: trackedGame.game?.steam_app_id ?? null,
-    createdAt: trackedGame.created_at,
-    rules: (trackedGame.alert_rules ?? []).map((rule) => ({
-      id: rule.id,
-      store: rule.store,
-      type: rule.alert_type,
-      targetPrice: rule.target_price,
-      minimumDiscount: rule.minimum_discount,
-      currency: rule.currency,
-      enabled: rule.is_enabled,
-      notifyOnFirstListing: rule.notify_on_first_listing,
-    })),
-  }));
+  return (data ?? []).map((trackedGame) => {
+    const products = Array.isArray(trackedGame.game?.store_products)
+      ? trackedGame.game.store_products
+      : [];
+    const region = String(trackedGame.gmg_region_code || "IN").toUpperCase();
+    const editionLower = String(trackedGame.edition || "").toLowerCase();
+    const findUrl = (store) => {
+      const exact = products.find(
+        (p) =>
+          p.store === store &&
+          String(p.region_code || "").toUpperCase() === region &&
+          String(p.edition || "").toLowerCase() === editionLower &&
+          p.product_url,
+      );
+      if (exact) return exact.product_url;
+      const sameRegion = products.find(
+        (p) => p.store === store && String(p.region_code || "").toUpperCase() === region && p.product_url,
+      );
+      return sameRegion?.product_url || products.find((p) => p.store === store && p.product_url)?.product_url || "";
+    };
+    return {
+      id: trackedGame.id,
+      gameId: trackedGame.game_id,
+      title: trackedGame.game?.title ?? "Unknown game",
+      edition: trackedGame.edition,
+      steamPackageId: trackedGame.steam_package_id ?? null,
+      gmgRegionCode: trackedGame.gmg_region_code ?? "IN",
+      coverImageUrl: trackedGame.game?.cover_image_url ?? null,
+      steamAppId: trackedGame.game?.steam_app_id ?? null,
+      createdAt: trackedGame.created_at,
+      updatedAt: trackedGame.updated_at || trackedGame.created_at,
+      storeUrls: {
+        steam: findUrl("steam"),
+        epic: findUrl("epic"),
+        xbox: findUrl("xbox"),
+        ps: findUrl("ps"),
+      },
+      rules: (trackedGame.alert_rules ?? []).map((rule) => ({
+        id: rule.id,
+        store: rule.store,
+        type: rule.alert_type,
+        targetPrice: rule.target_price,
+        minimumDiscount: rule.minimum_discount,
+        currency: rule.currency,
+        enabled: rule.is_enabled,
+        notifyOnFirstListing: rule.notify_on_first_listing,
+      })),
+    };
+  });
 }
 
 export function formatStores(rules = []) {
@@ -374,6 +410,7 @@ export function formatStores(rules = []) {
         .flatMap((rule) => {
           if (rule.store === "epic") return ["Epic Games"];
           if (rule.store === "xbox") return ["Xbox Store"];
+          if (rule.store === "ps") return ["PlayStation Store"];
           if (rule.store === "both" || rule.store === "steam") return ["Steam"];
           return [];
         }),

@@ -259,13 +259,25 @@ export async function searchPlayStationGames(query, regionCode = "IN", options =
   return games;
 }
 
+function normalizeStrictTitle(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[’'"`™®©:–—-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export async function fetchPlayStationMedia({ title, psUrl, regionCode = "IN" }) {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   let productId = extractProductIdFromUrl(psUrl);
 
   if (!productId && title) {
     const matches = await searchPlayStationGames(title, cc).catch(() => []);
-    productId = matches[0]?.id || null;
+    const target = normalizeStrictTitle(title);
+    const exactMatch =
+      matches.find((m) => normalizeStrictTitle(m.title) === target) ||
+      matches.find((m) => normalizeStrictTitle(m.title).startsWith(`${target} `));
+    productId = exactMatch?.id || null;
   }
 
   if (!productId) {
