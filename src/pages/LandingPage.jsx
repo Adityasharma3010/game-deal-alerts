@@ -820,7 +820,7 @@ export default function LandingPage({ session }) {
         <div className="lp-container lp-nav-inner">
           <div className="flex items-center gap-3">
             <GamePulseLogo size={32} />
-            <span className="hidden sm:inline-flex lp-store-pill lp-store-pill--live">
+            <span className="hidden xl:inline-flex lp-store-pill lp-store-pill--live">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00ff88]" />
               STEAM + EPIC + XBOX + PS
             </span>
@@ -828,22 +828,22 @@ export default function LandingPage({ session }) {
 
           <nav className="lp-nav-links" aria-label="Landing sections">
             <a href="#app-tour" onClick={(e) => scrollToSection(e, "#app-tour")} className="lp-nav-link">
-              {lang === "hi" ? "ऐप टूर" : "App Tour"}
+              {lang === "hi" ? "टूर" : "Tour"}
             </a>
             <a href="#dual-feed" onClick={(e) => scrollToSection(e, "#dual-feed")} className="lp-nav-link">
-              {lang === "hi" ? "लाइव डील्स" : "Dual Feed"}
+              {lang === "hi" ? "डील्स" : "Feed"}
             </a>
             <a href="#compare" onClick={(e) => scrollToSection(e, "#compare")} className="lp-nav-link">
-              {lang === "hi" ? "स्टोर तुलना" : "4-Store Duel"}
+              {lang === "hi" ? "तुलना" : "Compare"}
             </a>
             <a href="#xbox-spotlight" onClick={(e) => scrollToSection(e, "#xbox-spotlight")} className="lp-nav-link">
               Xbox
             </a>
             <a href="#ps-spotlight" onClick={(e) => scrollToSection(e, "#ps-spotlight")} className="lp-nav-link">
-              PlayStation
+              PS
             </a>
             <a href="#alerts" onClick={(e) => scrollToSection(e, "#alerts")} className="lp-nav-link">
-              {lang === "hi" ? "अलर्ट नियम" : "Alert Matrix"}
+              {lang === "hi" ? "अलर्ट" : "Alerts"}
             </a>
             <a href="#pipeline" onClick={(e) => scrollToSection(e, "#pipeline")} className="lp-nav-link">
               {lang === "hi" ? "रोडमैप" : "Pipeline"}
