@@ -19,6 +19,7 @@ import AddGameModal from "../components/AddGameModal";
 import EditGameAlertsModal from "../components/EditGameAlertsModal";
 import GamePagination from "../components/GamePagination";
 import HudSkeleton from "../components/HudSkeleton";
+import Select from "../components/Select";
 import { TiltCard, TypewriterText } from "../components/MotionPrimitives";
 import { useLanguage } from "../context/LanguageContext";
 import { localizeGameTitle } from "../i18n/translations";
@@ -1397,19 +1398,21 @@ export default function MyGames() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value);
-                  setPage(1);
-                }}
-                aria-label="Sort tracked games"
-                className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)] px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[var(--gp-text)] outline-none focus:border-[var(--gp-accent)]"
-              >
-                <option value="default">Sort: Recent</option>
-                <option value="title">Sort: Title A–Z</option>
-                <option value="rules">Sort: Most Rules</option>
-              </select>
+              <div className="w-44">
+                <Select
+                  value={sortBy}
+                  onChange={(nextVal) => {
+                    setSortBy(nextVal);
+                    setPage(1);
+                  }}
+                  ariaLabel="Sort tracked games"
+                  options={[
+                    { value: "default", label: "Sort: Recent" },
+                    { value: "title", label: "Sort: Title A–Z" },
+                    { value: "rules", label: "Sort: Most Rules" },
+                  ]}
+                />
+              </div>
               {hasActiveFilters && (
                 <button
                   type="button"

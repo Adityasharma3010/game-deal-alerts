@@ -6,9 +6,11 @@ import { getMyRegionalPreference, SUPPORTED_REGIONS, getRegion } from "../servic
 import {
   searchSteamGames,
   searchEpicGames,
+  searchXboxGames,
   getSteamGameDetails,
   saveTrackedGame,
   saveEpicTrackedGame,
+  saveXboxTrackedGame,
   updateTrackedGameRules,
 } from "../services/games";
 
@@ -224,6 +226,17 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
             setError("No matching Epic Games Store listings found. Try another search.");
           });
         }
+      } else if (storefront === "xbox") {
+        const xboxData = await searchXboxGames(query, regionCode);
+        transitionLayout(() => {
+          setResults(xboxData.games || []);
+          if (xboxData.regionCode) setRegionCode(xboxData.regionCode);
+        });
+        if (!xboxData.games?.length) {
+          transitionLayout(() => {
+            setError("No matching Xbox / Microsoft Store listings found. Try another search.");
+          });
+        }
       } else {
         const games = await searchSteamGames(query);
 
@@ -239,7 +252,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
       }
     } catch (err) {
       transitionLayout(() => {
-        setError(err.message || `Unable to search ${storefront === "epic" ? "Epic Games Store" : "Steam"} right now.`);
+        setError(err.message || `Unable to search ${storefront === "epic" ? "Epic Games Store" : storefront === "xbox" ? "Xbox Store" : "Steam"} right now.`);
       });
     } finally {
       setLoadingSearch(false);
@@ -247,24 +260,30 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   }
 
   async function handleSelectGame(game, targetRegion = regionCode) {
-    if (storefront === "epic") {
+    if (storefront === "epic" || storefront === "xbox") {
+      const storePrefix = storefront === "xbox" ? "xbox" : "epic";
+      const fallbackCurrency =
+        storefront === "xbox" ? getRegion(regionCode)?.currency || "INR" : "USD";
       transitionLayout(() => {
         setSelectedGame(game);
-        const epicEdition = {
-          id: `epic-${game.id}`,
+        const storeEdition = {
+          id: `${storePrefix}-${game.id}`,
           label: game.title,
           packageId: null,
           currentPrice: game.currentPrice,
           originalPrice: game.originalPrice,
-          currency: game.currency || "USD",
+          currency: game.currency || fallbackCurrency,
           storeUrl: game.storeUrl,
         };
-        setEditions([epicEdition]);
-        setEdition(epicEdition.id);
+        setEditions([storeEdition]);
+        setEdition(storeEdition.id);
         if (!targetPriceEditedRef.current) {
           setAlert((prev) => ({
             ...prev,
-            targetPrice: defaultTargetPriceForCurrency(epicEdition.currency || "USD", epicEdition.currentPrice),
+            targetPrice: defaultTargetPriceForCurrency(
+              storeEdition.currency || fallbackCurrency,
+              storeEdition.currentPrice,
+            ),
           }));
         }
         setError("");
@@ -401,6 +420,16 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           currency: selectedEdition.currency || "USD",
           alerts: selectedAlerts,
         });
+      } else if (storefront === "xbox") {
+        await saveXboxTrackedGame({
+          title: selectedGame.title,
+          coverImageUrl: selectedGame.coverImageUrl,
+          edition: selectedEdition.label,
+          xboxProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl,
+          regionCode,
+          currency: selectedEdition.currency || getRegion(regionCode)?.currency || "INR",
+          alerts: selectedAlerts,
+        });
       } else {
         const trackedId = await saveTrackedGame({
           steamAppId: selectedGame.steamAppId,
@@ -471,21 +500,26 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
             <h2 id="add-game-title" className="font-display text-2xl font-bold text-[var(--gp-text)]">
               {storefront === "epic"
                 ? "Deploy Epic Target"
-                : storefront === "both"
-                  ? "Deploy Multi-Store Target"
-                  : "Deploy Steam Target"}
+                : storefront === "xbox"
+                  ? "Deploy Xbox Target"
+                  : storefront === "both"
+                    ? "Deploy Multi-Store Target"
+                    : "Deploy Steam Target"}
             </h2>
             <p className="mt-1 text-xs text-[var(--gp-muted)]">
               {storefront === "epic"
                 ? "Scan Epic Games Store, lock a listing, and arm alert triggers."
-                : storefront === "both"
-                  ? "Track Steam edition + Epic Games Store together with unified alerts."
-                  : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
+                : storefront === "xbox"
+                  ? "Scan Xbox / Microsoft Store with native regional pricing and arm alert triggers."
+                  : storefront === "both"
+                    ? "Track Steam edition + Epic Games Store together with unified alerts."
+                    : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
             </p>
-            <div className="mt-3 inline-flex rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1">
+            <div className="mt-3 inline-flex flex-wrap rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1">
               {[
                 { id: "steam", label: "STEAM" },
                 { id: "epic", label: "EPIC GAMES" },
+                { id: "xbox", label: "XBOX" },
                 { id: "both", label: "STEAM + EPIC" },
               ].map((tab) => (
                 <button
