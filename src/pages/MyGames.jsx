@@ -199,7 +199,12 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
   const hasSteamRule = game.rules.some((rule) => rule.store === "steam" || rule.store === "both");
   const hasEpicRule = game.rules.some((rule) => rule.store === "epic");
   const hasXboxRule = game.rules.some((rule) => rule.store === "xbox");
-  const mediaMode = hasSteamRule && hasEpicRule ? "both" : hasEpicRule ? "epic" : "steam";
+  const activeMediaStores = [
+    hasSteamRule && game.steamAppId ? "steam" : null,
+    hasEpicRule ? "epic" : null,
+    hasXboxRule ? "xbox" : null,
+  ].filter(Boolean);
+  const mediaMode = activeMediaStores.length > 1 ? "multi" : activeMediaStores[0] || "steam";
   const mediaCacheKey = `${mediaMode}:${game.steamAppId || game.title}`;
 
   const [media, setMedia] = useState(() => mediaCache.get(mediaCacheKey) || null);
@@ -255,19 +260,38 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
           )
         : Promise.reject(new Error("no-epic-title"));
 
+    const fetchXboxMedia = () =>
+      game.title
+        ? fetch(
+            `/api/xbox-media?title=${encodeURIComponent(game.title)}&cc=${encodeURIComponent(
+              String(game.gmgRegionCode || "IN").toUpperCase(),
+            )}${
+              epicProductUrl && epicProductUrl.includes("xbox.com")
+                ? `&url=${encodeURIComponent(epicProductUrl)}`
+                : ""
+            }`,
+          ).then((res) =>
+            res.ok ? res.json() : Promise.reject(new Error("xbox-media-failed")),
+          )
+        : Promise.reject(new Error("no-xbox-title"));
+
+    const ensureNonEmpty = (promise) =>
+      promise.then((p) =>
+        p?.hlsUrl || p?.trailerUrl || p?.screenshots?.length ? p : Promise.reject(new Error("empty")),
+      );
+
     const request =
-      mediaMode === "epic"
-        ? fetchEpicMedia()
-        : mediaMode === "both"
-          ? Promise.any([
-              fetchSteamMedia().then((p) =>
-                p?.hlsUrl || p?.trailerUrl || p?.screenshots?.length ? p : Promise.reject(new Error("empty")),
-              ),
-              fetchEpicMedia().then((p) =>
-                p?.hlsUrl || p?.trailerUrl || p?.screenshots?.length ? p : Promise.reject(new Error("empty")),
-              ),
-            ])
-          : fetchSteamMedia();
+      mediaMode === "multi"
+        ? Promise.any([
+            ...(hasSteamRule && game.steamAppId ? [ensureNonEmpty(fetchSteamMedia())] : []),
+            ...(hasEpicRule ? [ensureNonEmpty(fetchEpicMedia())] : []),
+            ...(hasXboxRule ? [ensureNonEmpty(fetchXboxMedia())] : []),
+          ])
+        : mediaMode === "epic"
+          ? fetchEpicMedia()
+          : mediaMode === "xbox"
+            ? fetchXboxMedia()
+            : fetchSteamMedia();
 
     request
       .then((payload) => {
@@ -277,7 +301,7 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
       })
       .catch(() => { /* fallback to static artwork */ });
     return () => { active = false; };
-  }, [hovered, media, mediaMode, mediaCacheKey, game.steamAppId, game.title, epicProductUrl]);
+  }, [hovered, media, mediaMode, mediaCacheKey, game.steamAppId, game.title, game.gmgRegionCode, epicProductUrl, hasSteamRule, hasEpicRule, hasXboxRule]);
 
   useEffect(() => {
     if (!hovered || !game.title || themeAudio) return undefined;
