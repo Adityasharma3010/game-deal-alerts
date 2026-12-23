@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -839,10 +840,50 @@ export default function MyGames() {
   const noticeRef = useRef(null);
   const actionErrorRef = useRef(null);
   const [page, setPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic | both
+  const [statusFilter, setStatusFilter] = useState("all"); // all | active | standby
+  const [sortBy, setSortBy] = useState("default"); // default | title | rules
+
+  const filteredGames = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = games.filter((game) => {
+      if (q) {
+        const title = String(game.title || "").toLowerCase();
+        const edition = String(game.edition || "").toLowerCase();
+        if (!title.includes(q) && !edition.includes(q)) return false;
+      }
+      const hasSteam = game.rules.some((r) => r.store === "steam" || r.store === "both");
+      const hasEpic = game.rules.some((r) => r.store === "epic");
+      if (storeFilter === "steam" && !(hasSteam && !hasEpic)) return false;
+      if (storeFilter === "epic" && !(hasEpic && !hasSteam)) return false;
+      if (storeFilter === "both" && !(hasSteam && hasEpic)) return false;
+
+      const isActive = formatAlertStatus(game.rules) === "Active";
+      if (statusFilter === "active" && !isActive) return false;
+      if (statusFilter === "standby" && isActive) return false;
+      return true;
+    });
+
+    if (sortBy === "title") {
+      return [...list].sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+    }
+    if (sortBy === "rules") {
+      return [...list].sort(
+        (a, b) =>
+          b.rules.filter((r) => r.enabled).length - a.rules.filter((r) => r.enabled).length,
+      );
+    }
+    return list;
+  }, [games, searchQuery, storeFilter, statusFilter, sortBy]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) || storeFilter !== "all" || statusFilter !== "all" || sortBy !== "default";
   const count = games.length;
-  const totalPages = Math.max(1, Math.ceil(count / GAMES_PAGE_SIZE));
+  const filteredCount = filteredGames.length;
+  const totalPages = Math.max(1, Math.ceil(filteredCount / GAMES_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const paginatedGames = games.slice((safePage - 1) * GAMES_PAGE_SIZE, safePage * GAMES_PAGE_SIZE);
+  const paginatedGames = filteredGames.slice((safePage - 1) * GAMES_PAGE_SIZE, safePage * GAMES_PAGE_SIZE);
 
   useLayoutEffect(() => {
     const grid = gamesGridRef.current;
@@ -1259,31 +1300,151 @@ export default function MyGames() {
               Syncing your latest watchlist…
             </p>
           )}
-          <div ref={gamesGridRef} style={{ perspective: 1000 }} className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {paginatedGames.map((game) => (
-              <GameCard
-                key={game.id}
-                game={game}
-                snapshot={latestSnapshotForGame(game)}
-                lang={lang}
-                onEdit={(selected) => {
-                  setActionError("");
-                  setEditingGame(selected);
+          {/* Watchlist Search, Storefront, Status & Sort Toolbar */}
+          <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 p-3.5 backdrop-blur-md lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
                 }}
-                onRemove={(selected, element) =>
-                  setConfirmGame({ game: selected, element })
-                }
-                onTogglePause={handleTogglePause}
-                removing={removingId === game.id}
-                togglingPause={togglingPauseId === game.id}
+                placeholder={lang === "hi" ? "गेम या एडिशन खोजें..." : "Search tracked games or editions..."}
+                className="w-full rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)] px-3.5 py-2 text-xs text-[var(--gp-text)] outline-none placeholder:text-[var(--gp-muted)] focus:border-[var(--gp-accent)] sm:max-w-xs"
               />
-            ))}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: "ALL" },
+                  { id: "steam", label: "STEAM" },
+                  { id: "epic", label: "EPIC" },
+                  { id: "both", label: "DUAL" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setStoreFilter(opt.id);
+                      setPage(1);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1.5 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                      storeFilter === opt.id
+                        ? opt.id === "epic"
+                          ? "border-purple-400/60 bg-purple-500/20 text-purple-300"
+                          : "border-[var(--gp-accent)] bg-[var(--gp-accent)]/15 text-[var(--gp-accent)]"
+                        : "border-[var(--gp-border)] text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: "ANY STATUS" },
+                  { id: "active", label: "ACTIVE" },
+                  { id: "standby", label: "STANDBY" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(opt.id);
+                      setPage(1);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1.5 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                      statusFilter === opt.id
+                        ? "border-emerald-400/60 bg-emerald-400/15 text-emerald-300"
+                        : "border-[var(--gp-border)] text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Sort tracked games"
+                className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg)] px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[var(--gp-text)] outline-none focus:border-[var(--gp-accent)]"
+              >
+                <option value="default">Sort: Recent</option>
+                <option value="title">Sort: Title A–Z</option>
+                <option value="rules">Sort: Most Rules</option>
+              </select>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStoreFilter("all");
+                    setStatusFilter("all");
+                    setSortBy("default");
+                    setPage(1);
+                  }}
+                  className="rounded-xl border border-red-400/30 px-2.5 py-1.5 font-mono-num text-[10px] font-bold uppercase text-red-300 transition hover:bg-red-500/10"
+                >
+                  Clear
+                </button>
+              )}
+              <span className="font-mono-num text-[11px] text-[var(--gp-muted)]">
+                {filteredCount}/{count}
+              </span>
+            </div>
           </div>
+
+          {paginatedGames.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/70 p-8 text-center">
+              <p className="font-display text-sm font-bold text-[var(--gp-text)]">
+                {lang === "hi" ? "फ़िल्टर से कोई गेम नहीं मिला।" : "No tracked games match your filters."}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStoreFilter("all");
+                  setStatusFilter("all");
+                  setSortBy("default");
+                  setPage(1);
+                }}
+                className="mt-3 rounded-xl border border-[var(--gp-accent)]/40 px-3.5 py-1.5 font-mono-num text-xs font-bold text-[var(--gp-accent)] transition hover:bg-[var(--gp-accent)]/10"
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            <div ref={gamesGridRef} style={{ perspective: 1000 }} className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {paginatedGames.map((game) => (
+                <GameCard
+                  key={game.id}
+                  game={game}
+                  snapshot={latestSnapshotForGame(game)}
+                  lang={lang}
+                  onEdit={(selected) => {
+                    setActionError("");
+                    setEditingGame(selected);
+                  }}
+                  onRemove={(selected, element) =>
+                    setConfirmGame({ game: selected, element })
+                  }
+                  onTogglePause={handleTogglePause}
+                  removing={removingId === game.id}
+                  togglingPause={togglingPauseId === game.id}
+                />
+              ))}
+            </div>
+          )}
           <GamePagination
             currentPage={safePage}
             totalPages={totalPages}
             onPageChange={setPage}
-            totalItems={count}
+            totalItems={filteredCount}
             pageSize={GAMES_PAGE_SIZE}
             label="ARMORY"
           />
