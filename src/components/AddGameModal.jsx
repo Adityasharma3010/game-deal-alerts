@@ -42,6 +42,26 @@ function titlesMatchStore(steamTitle, epicTitle) {
   return words.length > 0 && words.every((w) => b.includes(w));
 }
 
+function baseGameTitle(title) {
+  return String(title || "")
+    .replace(/\s*[-–—:]\s*(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|game of the year|enhanced).*$/i, "")
+    .replace(/\s+(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|enhanced)\s+edition$/i, "")
+    .trim()
+    .toLowerCase();
+}
+
+function groupStoreResults(games = []) {
+  const byBase = new Map();
+  for (const game of games) {
+    const key = baseGameTitle(game?.title) || String(game?.id || "");
+    const existing = byBase.get(key);
+    if (!existing || String(game.title || "").length < String(existing.title || "").length) {
+      byBase.set(key, game);
+    }
+  }
+  return [...byBase.values()];
+}
+
 const initialAlert = {
   targetPriceEnabled: false,
   targetPrice: "1599.00",
@@ -67,6 +87,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   const startHeightRef = useRef(null);
   const closingRef = useRef(false);
   const closedVisuallyRef = useRef(false);
+  const allStoreOffersRef = useRef([]);
   const [layoutVersion, setLayoutVersion] = useState(0);
 
   function transitionLayout(update) {
@@ -217,22 +238,26 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     try {
       if (storefront === "epic") {
         const epicData = await searchEpicGames(query, regionCode);
+        const rawGames = epicData.games || [];
+        allStoreOffersRef.current = rawGames;
         transitionLayout(() => {
-          setResults(epicData.games || []);
+          setResults(groupStoreResults(rawGames));
           if (epicData.regionCode) setRegionCode(epicData.regionCode);
         });
-        if (!epicData.games?.length) {
+        if (!rawGames.length) {
           transitionLayout(() => {
             setError("No matching Epic Games Store listings found. Try another search.");
           });
         }
       } else if (storefront === "xbox") {
         const xboxData = await searchXboxGames(query, regionCode);
+        const rawGames = xboxData.games || [];
+        allStoreOffersRef.current = rawGames;
         transitionLayout(() => {
-          setResults(xboxData.games || []);
+          setResults(groupStoreResults(rawGames));
           if (xboxData.regionCode) setRegionCode(xboxData.regionCode);
         });
-        if (!xboxData.games?.length) {
+        if (!rawGames.length) {
           transitionLayout(() => {
             setError("No matching Xbox / Microsoft Store listings found. Try another search.");
           });
@@ -264,25 +289,35 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
       const storePrefix = storefront === "xbox" ? "xbox" : "epic";
       const fallbackCurrency =
         storefront === "xbox" ? getRegion(regionCode)?.currency || "INR" : "USD";
+      const targetKey = baseGameTitle(game.title);
+      const matchingOffers = (allStoreOffersRef.current || []).filter(
+        (offer) => baseGameTitle(offer?.title) === targetKey,
+      );
+      const offers = (matchingOffers.length ? matchingOffers : [game]).sort((a, b) => {
+        const lenDiff = String(a.title || "").length - String(b.title || "").length;
+        if (lenDiff !== 0) return lenDiff;
+        return Number(a.currentPrice || 0) - Number(b.currentPrice || 0);
+      });
+      const mappedEditions = offers.map((offer) => ({
+        id: `${storePrefix}-${offer.id}`,
+        label: offer.title,
+        packageId: null,
+        currentPrice: offer.currentPrice,
+        originalPrice: offer.originalPrice,
+        currency: offer.currency || fallbackCurrency,
+        storeUrl: offer.storeUrl,
+      }));
+      const firstEdition = mappedEditions[0];
       transitionLayout(() => {
         setSelectedGame(game);
-        const storeEdition = {
-          id: `${storePrefix}-${game.id}`,
-          label: game.title,
-          packageId: null,
-          currentPrice: game.currentPrice,
-          originalPrice: game.originalPrice,
-          currency: game.currency || fallbackCurrency,
-          storeUrl: game.storeUrl,
-        };
-        setEditions([storeEdition]);
-        setEdition(storeEdition.id);
+        setEditions(mappedEditions);
+        setEdition(firstEdition.id);
         if (!targetPriceEditedRef.current) {
           setAlert((prev) => ({
             ...prev,
             targetPrice: defaultTargetPriceForCurrency(
-              storeEdition.currency || fallbackCurrency,
-              storeEdition.currentPrice,
+              firstEdition.currency || fallbackCurrency,
+              firstEdition.currentPrice,
             ),
           }));
         }
@@ -731,7 +766,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                   {storefront === "epic"
                     ? "Listing and price come directly from the selected Epic Games Store offer."
                     : storefront === "xbox"
-                      ? "Listing and regional price come directly from Microsoft's Xbox Display Catalog. Editions (Standard, Deluxe, Ultimate) appear as separate selectable results."
+                      ? "Options come from Microsoft's Xbox Display Catalog for the selected game."
                       : editions.some((option) => option.id === edition && !option.packageId)
                         ? `Upcoming or unlisted on Steam (no purchase package yet) — GamePulse will watch App ID ${selectedGame?.steamAppId} and automatically link its first listing when pricing goes live.`
                         : "Options come from the selected Steam game's purchase data. If Steam does not expose edition options, only the verified base-game listing is offered."}
