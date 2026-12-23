@@ -75,15 +75,17 @@ export default function Overview() {
     setComparing(true);
     setCompareError("");
     try {
-      const [steamRes, epicRes] = await Promise.all([
+      const [steamRes, epicRes, xboxRes] = await Promise.all([
         fetch(`/api/steam-search?q=${encodeURIComponent(q)}`),
         fetch(`/api/epic-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`),
+        fetch(`/api/xbox-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(userRegion)}`),
       ]);
       const steamSearchRes = await steamRes.json().catch(() => ({}));
       const epicSearchRes = await epicRes.json().catch(() => ({}));
+      const xboxSearchRes = await xboxRes.json().catch(() => ({}));
 
-      if (!steamRes.ok && !epicRes.ok) {
-        throw new Error(steamSearchRes?.error || epicSearchRes?.error || "Storefront search timed out.");
+      if (!steamRes.ok && !epicRes.ok && !xboxRes.ok) {
+        throw new Error(steamSearchRes?.error || epicSearchRes?.error || xboxSearchRes?.error || "Storefront search timed out.");
       }
 
       const steamCandidates = (steamSearchRes?.games || []).slice(0, 3);
@@ -105,6 +107,7 @@ export default function Overview() {
         query: q,
         steamError: !steamRes.ok ? steamSearchRes?.error || "Steam search timed out." : null,
         epicError: !epicRes.ok ? epicSearchRes?.error || "Epic search timed out." : null,
+        xboxError: !xboxRes.ok ? xboxSearchRes?.error || "Xbox search timed out." : null,
         steam: steamDetails
           ? {
               title: steamDetails.game?.title || matchedSteam.title,
@@ -118,6 +121,10 @@ export default function Overview() {
         epic: {
           regionCode: epicSearchRes?.regionCode || "US",
           games: (epicSearchRes?.games || []).slice(0, 3),
+        },
+        xbox: {
+          regionCode: xboxSearchRes?.regionCode || userRegion,
+          games: (xboxSearchRes?.games || []).slice(0, 3),
         },
       });
     } catch (err) {
@@ -607,7 +614,7 @@ export default function Overview() {
               STAGE 3 // CROSS-STOREFRONT COMPARE
             </p>
             <h2 className="font-display text-xl font-bold text-[var(--gp-text)]">
-              {lang === "hi" ? "स्टीम बनाम एपिक तुलना" : "Steam vs. Epic Price Compare"}
+              {lang === "hi" ? "स्टीम बनाम एपिक बनाम एक्सबॉक्स तुलना" : "Steam vs. Epic vs. Xbox Compare"}
             </h2>
             <p className="mt-1 text-xs text-[var(--gp-muted)]">
               Compare live storefront editions side-by-side with native regional currencies kept separate.
@@ -619,7 +626,7 @@ export default function Overview() {
               value={compareQuery}
               onChange={(e) => setCompareQuery(e.target.value)}
               placeholder="Search game (e.g. Cyberpunk 2077)..."
-              aria-label="Compare game across Steam and Epic"
+              aria-label="Compare game across Steam, Epic, and Xbox"
               className="gp-input min-w-[220px] flex-1 sm:w-64"
             />
             <BlindsButton
@@ -640,7 +647,7 @@ export default function Overview() {
         )}
 
         {compareResult && (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-3">
             <div className="space-y-3 rounded-2xl border border-[var(--gp-accent-border)] bg-[var(--gp-bg-elevated)] p-4">
               <div className="flex items-center justify-between">
                 <span className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-accent)]">
@@ -709,6 +716,41 @@ export default function Overview() {
               ) : (
                 <p className="text-xs text-[var(--gp-muted)]">
                   {compareResult.epicError || "No matching Epic Games Store offer found."}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-emerald-400/30 bg-[var(--gp-bg-elevated)] p-4">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                  XBOX / MICROSOFT · {compareResult.xbox?.regionCode || userRegion}
+                </span>
+              </div>
+              {compareResult.xbox?.games?.length > 0 ? (
+                <div className="space-y-2">
+                  {compareResult.xbox.games.map((g) => (
+                    <a
+                      key={g.id}
+                      href={g.storeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-3 py-2 text-xs transition hover:border-emerald-400/40"
+                    >
+                      <span className="truncate text-[var(--gp-text-soft)]">{g.title}</span>
+                      <span className="flex shrink-0 items-center gap-1.5 font-mono-num font-bold text-emerald-300">
+                        {g.discountPercent > 0 && (
+                          <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                            -{g.discountPercent}%
+                          </span>
+                        )}
+                        {formatMoney(g.currentPrice, g.currency || "INR")}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--gp-muted)]">
+                  {compareResult.xboxError || "No matching Xbox / Microsoft Store offer found."}
                 </p>
               )}
             </div>
