@@ -5,8 +5,8 @@ const PS_GRAPHQL_URL = "https://web.np.playstation.com/api/graphql/v1/op";
 const PS_PRODUCT_HASH = "a128042177bd93dd831164103d53b73ef790d56f51dae647064cb8f9d9fc9d1a";
 const PSN_AUTH_URL = "https://ca.account.sony.com/api/authz/v3/oauth/authorize";
 const PSN_TOKEN_URL = "https://ca.account.sony.com/api/authz/v3/oauth/token";
-const PSN_CLIENT_ID = "09515159-7237-4370-9b40-3806e67c2891";
-const PSN_CLIENT_AUTH = "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MyODkxOnVjUGprYTV0bnRCMktxc1A=";
+const PSN_CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891";
+const PSN_CLIENT_AUTH = "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A=";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
 
