@@ -920,7 +920,7 @@ export default function LandingPage({ session }) {
                 <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
                   Storefronts
                 </p>
-                <p className="mt-1 font-display text-xl font-extrabold text-[var(--gp-accent)]">
+                <p className="mt-1 font-display text-base font-extrabold text-[var(--gp-accent)] xl:text-lg">
                   Steam · Epic · Xbox · PS
                 </p>
               </div>
@@ -928,7 +928,7 @@ export default function LandingPage({ session }) {
                 <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
                   Alert Rules
                 </p>
-                <p className="mt-1 font-display text-xl font-extrabold text-[#c084fc]">
+                <p className="mt-1 font-display text-base font-extrabold text-[#c084fc] xl:text-lg">
                   4 Independent
                 </p>
               </div>
@@ -936,7 +936,7 @@ export default function LandingPage({ session }) {
                 <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">
                   Price Sweep
                 </p>
-                <p className="mt-1 font-display text-xl font-extrabold text-[#00ff88]">
+                <p className="mt-1 font-display text-base font-extrabold text-[#00ff88] xl:text-lg">
                   Every 6h
                 </p>
               </div>

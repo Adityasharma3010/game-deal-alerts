@@ -71,7 +71,7 @@ export default function GamePulseLogo({
           <span className="font-display whitespace-nowrap text-[1.08rem] font-bold tracking-[-0.03em]" style={{ color: "var(--gp-text)" }}>
             GAME<span style={{ color: "var(--gp-accent)" }}>PULSE</span>
           </span>
-          <span className="font-mono-num mt-1 whitespace-nowrap text-[0.62rem] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--gp-muted)" }}>
+          <span className="font-mono-num mt-1 hidden whitespace-nowrap text-[0.62rem] font-semibold uppercase tracking-[0.18em] min-[440px]:block" style={{ color: "var(--gp-muted)" }}>
             Multi-Store Deal Radar
           </span>
         </span>

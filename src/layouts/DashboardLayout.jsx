@@ -166,7 +166,7 @@ export default function DashboardLayout() {
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               <LanguageSwitch />
               <ThemeToggle />
-              <span className="hidden max-w-44 truncate rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface-2)] px-3 py-1.5 font-mono-num text-xs text-[var(--gp-muted)] xl:block">
+              <span className="hidden max-w-44 truncate rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface-2)] px-3 py-1.5 font-mono-num text-xs text-[var(--gp-muted)] 2xl:block">
                 {session.user.email}
               </span>
               <BlindsButton
