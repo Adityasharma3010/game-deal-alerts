@@ -484,17 +484,34 @@ export default function PriceHistory() {
     let saleCount = 0;
     let saleCycles = 0;
     let maxDiscount = 0;
+    let discountSum = 0;
+    let lastSaleAt = null;
     let prevOnSale = false;
     for (const row of chronological) {
       const disc = Number(row.discount_percent) || 0;
       const onSale = disc > 0;
       if (onSale) {
         saleCount += 1;
+        discountSum += disc;
+        lastSaleAt = row.recorded_at || lastSaleAt;
         if (!prevOnSale) saleCycles += 1;
         if (disc > maxDiscount) maxDiscount = disc;
       }
       prevOnSale = onSale;
     }
+
+    const avgPrice = prices.reduce((sum, p) => sum + p, 0) / prices.length;
+    const avgSaleDiscount = saleCount > 0 ? Math.round(discountSum / saleCount) : 0;
+    const firstMs = new Date(chronological[0]?.recorded_at || 0).getTime();
+    const lastMs = new Date(latestRow?.recorded_at || 0).getTime();
+    const daysTracked =
+      Number.isFinite(firstMs) && Number.isFinite(lastMs) && lastMs >= firstMs
+        ? Math.max(1, Math.round((lastMs - firstMs) / (1000 * 60 * 60 * 24)) + 1)
+        : 1;
+    const rangeSpan = highest - lowest;
+    const positionPct =
+      rangeSpan > 0 ? Math.max(0, Math.min(100, Math.round(((latest - lowest) / rangeSpan) * 100))) : 0;
+    const savingsVsHighest = Math.max(0, highest - latest);
 
     const saleRate = Math.round((saleCount / chronological.length) * 100);
     let verdict;
@@ -535,6 +552,12 @@ export default function PriceHistory() {
       latestDiscount,
       lowest,
       highest,
+      avgPrice,
+      avgSaleDiscount,
+      daysTracked,
+      lastSaleAt,
+      positionPct,
+      savingsVsHighest,
       saleCycles,
       saleRate,
       maxDiscount,
@@ -666,6 +689,52 @@ export default function PriceHistory() {
                 across {stats.totalChecks} checks
               </p>
             </TiltCard>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-5 lg:grid-cols-12">
+            <div className="space-y-3 lg:col-span-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-muted)]">
+                <span>Price Position vs. Recorded Range</span>
+                <span className="text-[var(--gp-accent)]">
+                  {stats.positionPct === 0 ? "AT LOWEST" : `${stats.positionPct}% FROM LOW`}
+                </span>
+              </div>
+              <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--gp-bg-elevated)]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 transition-all duration-500"
+                  style={{ width: `${Math.max(4, stats.positionPct)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between font-mono-num text-[11px] text-[var(--gp-muted)]">
+                <span>Low: {formatMoney(stats.lowest, activeCurrency)}</span>
+                <span>High: {formatMoney(stats.highest, activeCurrency)}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-7">
+              <div className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-3.5 py-2.5">
+                <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">Avg Price</p>
+                <p className="mt-1 truncate font-mono-num text-sm font-bold text-[var(--gp-text)]">
+                  {formatMoney(stats.avgPrice, activeCurrency)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-3.5 py-2.5">
+                <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">Avg Discount</p>
+                <p className="mt-1 font-mono-num text-sm font-bold text-emerald-300">
+                  {stats.avgSaleDiscount > 0 ? `-${stats.avgSaleDiscount}%` : "—"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-3.5 py-2.5">
+                <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">Days Tracked</p>
+                <p className="mt-1 font-mono-num text-sm font-bold text-[var(--gp-text)]">{stats.daysTracked}d</p>
+              </div>
+              <div className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-3.5 py-2.5">
+                <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">Last Sale</p>
+                <p className="mt-1 truncate font-mono-num text-xs font-bold text-[var(--gp-text)]">
+                  {stats.lastSaleAt ? formatShortDate(stats.lastSaleAt) : "None yet"}
+                </p>
+              </div>
+            </div>
           </div>
         </section>
       )}
