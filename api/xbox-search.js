@@ -242,7 +242,7 @@ async function handleXboxMedia(req, res) {
         suggestUrl.searchParams.set("query", term);
 
         const suggestRes = await fetch(suggestUrl, {
-          headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+          headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
           signal: AbortSignal.timeout(4000),
         }).catch(() => null);
         if (suggestRes?.ok) {
@@ -270,7 +270,7 @@ async function handleXboxMedia(req, res) {
     catalogUrl.searchParams.set("languages", `en-${cc},en-US`);
 
     const catalogRes = await fetch(catalogUrl, {
-      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+      headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
       signal: AbortSignal.timeout(5000),
     });
     if (!catalogRes.ok) {
@@ -396,7 +396,7 @@ export default async function handler(req, res) {
         suggestUrl.searchParams.set("productFamilyNames", "Games");
         suggestUrl.searchParams.set("query", term);
         return fetch(suggestUrl, {
-          headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+          headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
           signal: AbortSignal.timeout(5000),
         })
           .then((r) => (r.ok ? r.json() : null))
@@ -427,7 +427,7 @@ export default async function handler(req, res) {
     catalogUrl.searchParams.set("languages", `en-${cc},en-US`);
 
     const catalogRes = await fetch(catalogUrl, {
-      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+      headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
       signal: AbortSignal.timeout(8000),
     });
     if (!catalogRes.ok) {

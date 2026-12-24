@@ -215,7 +215,7 @@ async function searchDeezerTheme(query, matchTitle) {
   try {
     const url = `${DEEZER_SEARCH_URL}?q=${encodeURIComponent(query)}&limit=20`;
     const upstream = await fetch(url, {
-      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+      headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
       signal: AbortSignal.timeout(5000),
     });
     if (!upstream.ok) return null;
@@ -237,7 +237,7 @@ async function searchItunesTheme(query, matchTitle) {
   try {
     const url = `${ITUNES_SEARCH_URL}?term=${encodeURIComponent(query)}&media=music&entity=song&limit=20`;
     const upstream = await fetch(url, {
-      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+      headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
       signal: AbortSignal.timeout(5000),
     });
     if (!upstream.ok) return null;

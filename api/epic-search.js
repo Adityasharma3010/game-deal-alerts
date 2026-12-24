@@ -112,7 +112,7 @@ export default async function handler(req, res) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)",
+        "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)",
       },
       body: JSON.stringify({
         query: SEARCH_STORE_QUERY,
@@ -149,7 +149,7 @@ export default async function handler(req, res) {
     const csUrl = `${CHEAPSHARK_EPIC_URL}?storeID=25&title=${encodeURIComponent(q)}&pageSize=25`;
     const [csRes, contentMatches] = await Promise.all([
       fetch(csUrl, {
-        headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+        headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
         signal: AbortSignal.timeout(8000),
       }).catch(() => null),
       Promise.all(

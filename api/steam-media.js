@@ -53,7 +53,7 @@ export default async function handler(req, res) {
   try {
     const upstream = await fetch(`${STEAM_APPDETAILS_URL}?appids=${encodeURIComponent(appId)}&l=english`, {
       headers: {
-        "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)",
+        "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)",
       },
     });
 

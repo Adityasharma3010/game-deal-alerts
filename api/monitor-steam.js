@@ -349,7 +349,7 @@ export async function runSteamMonitor(supabase, { fetchImpl = fetch } = {}) {
 
       const catalogUrl = `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${encodeURIComponent(bigId)}&market=${encodeURIComponent(regionCode)}&languages=en-${encodeURIComponent(regionCode)},en-US`;
       const xboxRes = await fetchImpl(catalogUrl, {
-        headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+        headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
         signal: AbortSignal.timeout(8000),
       });
       if (!xboxRes.ok) continue;

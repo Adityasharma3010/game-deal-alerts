@@ -81,7 +81,7 @@ export default async function handler(req, res) {
   try {
     const url = `${EPIC_FREE_GAMES_URL}?locale=en-US&country=${cc}&allowCountries=${cc}`;
     const upstream = await fetch(url, {
-      headers: { "User-Agent": "GamePulse/1.0 (+https://game-deal-alerts.vercel.app)" },
+      headers: { "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)" },
       signal: AbortSignal.timeout(8000),
     });
     if (!upstream.ok) {

@@ -4,7 +4,7 @@
 
 Track exact game editions across **Steam**, **Epic Games Store**, **Xbox / Microsoft Store**, and **PlayStation Store (PS4 & PS5)** with native regional currencies, historical price analytics, 4 independent alert triggers, automated 6-hour monitoring, and a live community deals radar.
 
-- **Live App:** [game-deal-alerts.vercel.app](https://game-deal-alerts.vercel.app)
+- **Live App:** [gamepulse.adityasharma.site](https://gamepulse.adityasharma.site)
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=000)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=fff)
