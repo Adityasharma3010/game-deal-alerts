@@ -14,8 +14,9 @@ import {
 } from "../components/MotionPrimitives";
 import { useLanguage } from "../context/LanguageContext";
 import { localizeCurrency, localizeGameTitle } from "../i18n/translations";
-import { formatShortDate } from "../services/stores";
+import { formatShortDate, formatStoreName } from "../services/stores";
 import { getRegion, SUPPORTED_REGIONS } from "../services/regions";
+import { supabase } from "../lib/supabase";
 import "./LandingPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -207,6 +208,7 @@ export default function LandingPage({ session }) {
   const [gpPaused, setGpPaused] = useState(false);
   const [psPaused, setPsPaused] = useState(false);
   const [steamFreeGames, setSteamFreeGames] = useState([]);
+  const [communityDeals, setCommunityDeals] = useState([]);
   const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
   const [loadedRegion, setLoadedRegion] = useState(null);
   const loadingFeed = loadedRegion !== region;
@@ -255,6 +257,62 @@ export default function LandingPage({ session }) {
       lenis.destroy();
     };
   }, []);
+
+  // Fetch public top-voted community deals (read-only via anon RLS)
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      supabase
+        .from("community_deals")
+        .select("id, title, store, region_code, currency, price, original_price, discount_percent, deal_url, note, created_at")
+        .order("created_at", { ascending: false })
+        .limit(12),
+      supabase.from("community_deal_votes").select("deal_id"),
+    ])
+      .then(([dealsRes, votesRes]) => {
+        if (!active || dealsRes.error || !dealsRes.data?.length) return;
+        const counts = new Map();
+        for (const v of votesRes.data || []) {
+          counts.set(v.deal_id, (counts.get(v.deal_id) || 0) + 1);
+        }
+        const ranked = dealsRes.data
+          .map((d) => ({ ...d, voteCount: counts.get(d.id) || 0 }))
+          .sort((a, b) => b.voteCount - a.voteCount || new Date(b.created_at) - new Date(a.created_at))
+          .slice(0, 6);
+        setCommunityDeals(ranked);
+      })
+      .catch(() => { /* keep landing page clean if unavailable */ });
+    return () => { active = false; };
+  }, []);
+
+  // Rockstar / GTA 6-grade scrubbed 3D fan-in for Community Deals spotlight
+  useLayoutEffect(() => {
+    if (
+      !communityDeals.length ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return undefined;
+    }
+    const ctx = gsap.context(() => {
+      gsap.from(".lp-community-card", {
+        y: 64,
+        rotateX: 22,
+        scale: 0.88,
+        clipPath: "inset(14% 0% 0% 0% round 20px)",
+        opacity: 0,
+        duration: 0.85,
+        stagger: 0.1,
+        ease: "expo.out",
+        clearProps: "transform,clipPath,opacity",
+        scrollTrigger: {
+          trigger: "#community-spotlight",
+          start: "top 82%",
+          once: true,
+        },
+      });
+    }, rootRef);
+    return () => ctx.revert();
+  }, [communityDeals.length]);
 
   // Fetch live Steam deals, Epic Free Drops, and live Epic catalog offers for the selected region
   useEffect(() => {
@@ -2297,6 +2355,100 @@ export default function LandingPage({ session }) {
           </div>
         </div>
       </section>
+
+      {/* SECTION 7B — LIVE COMMUNITY DEALS SPOTLIGHT (auto-appears once deals are posted) */}
+      {communityDeals.length > 0 && (
+        <section id="community-spotlight" className="lp-section">
+          <span className="lp-watermark" aria-hidden="true">08</span>
+          <div className="lp-container space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="lp-section-kicker" style={{ color: "#fbbf24" }}>
+                  08 // COMMUNITY RADAR
+                </p>
+                <h2 className="lp-section-title">Spotted by Gamers. Upvoted Live.</h2>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--gp-muted)]">
+                  Top deals submitted by the GamePulse community across Steam, Epic, Xbox &amp; PlayStation.
+                </p>
+              </div>
+              <Link
+                to="/community"
+                className="lp-store-pill lp-store-pill--live hover:brightness-110"
+              >
+                VIEW ALL &amp; SUBMIT ↗
+              </Link>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" style={{ perspective: 1200 }}>
+              {communityDeals.map((deal) => (
+                <TiltCard
+                  key={deal.id}
+                  maxTilt={4}
+                  style={{ clipPath: "polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)" }}
+                  className="lp-community-card lp-panel flex flex-col justify-between gap-4 p-5"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`lp-store-pill ${
+                          deal.store === "epic"
+                            ? "lp-store-pill--epic"
+                            : deal.store === "xbox"
+                              ? "lp-store-pill--xbox"
+                              : deal.store === "ps"
+                                ? "lp-store-pill--ps"
+                                : "lp-store-pill--steam"
+                        }`}
+                      >
+                        {formatStoreName(deal.store)} · {deal.region_code}
+                      </span>
+                      {deal.discount_percent > 0 && (
+                        <span className="rounded-md bg-[#00ff88]/20 px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-[#00ff88]">
+                          -{deal.discount_percent}%
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-display text-lg font-extrabold text-[var(--gp-text)]">
+                      {deal.title}
+                    </h3>
+                    {deal.note && (
+                      <p className="line-clamp-2 text-xs leading-5 text-[var(--gp-muted)]">
+                        {deal.note}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-[var(--gp-border)] pt-3">
+                    <div className="flex items-baseline gap-2 font-mono-num">
+                      <span className="text-lg font-extrabold text-[var(--gp-accent)]">
+                        {deal.price === 0 ? "FREE" : formatMoney(deal.price, deal.currency)}
+                      </span>
+                      {deal.original_price && deal.original_price > deal.price && (
+                        <span className="text-xs text-[var(--gp-muted)] line-through">
+                          {formatMoney(deal.original_price, deal.currency)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-lg border border-amber-400/35 bg-amber-400/10 px-2 py-1 font-mono-num text-[10px] font-bold text-amber-300">
+                        ▲ {deal.voteCount}
+                      </span>
+                      <a
+                        href={deal.deal_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-[var(--gp-accent)] px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase text-[#041019] transition hover:brightness-110"
+                      >
+                        Deal ↗
+                      </a>
+                    </div>
+                  </div>
+                </TiltCard>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* SECTION 8 — WARP-GATE FINAL CTA */}
       <section className="lp-section pt-6">
