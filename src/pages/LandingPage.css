@@ -510,6 +510,69 @@
   }
 }
 
+/* True Infinite Seamless Marquee Ribbons (Game Pass / PS Plus) */
+.lp-marquee-viewport {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.lp-marquee-track {
+  display: flex;
+  gap: 14px;
+  width: max-content;
+  animation: lp-marquee-scroll 42s linear infinite;
+  will-change: transform;
+}
+
+.lp-marquee-track--reverse {
+  animation-direction: reverse;
+  animation-duration: 48s;
+}
+
+.lp-marquee-track--fast {
+  animation-duration: 32s;
+}
+
+.lp-marquee-viewport:hover .lp-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes lp-marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.lp-marquee-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 290px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  padding: 12px;
+  background: var(--gp-bg-elevated);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.lp-marquee-card:hover {
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
+
 .lp-footer {
   border-top: 1px solid var(--gp-border);
   padding: 28px 0 40px;

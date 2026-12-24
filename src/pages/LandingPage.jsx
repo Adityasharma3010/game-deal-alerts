@@ -202,7 +202,7 @@ export default function LandingPage({ session }) {
   const [epicDeals, setEpicDeals] = useState([]);
   const [xboxDeals, setXboxDeals] = useState([]);
   const [psDeals, setPsDeals] = useState([]);
-  const [psPlusMonthly, setPsPlusMonthly] = useState({ monthLabel: null, announcementUrl: null, games: [] });
+  const [psPlusMonthly, setPsPlusMonthly] = useState({ monthLabel: null, announcementUrl: null, games: [], catalog: [], catalogMonthLabel: null, catalogUrl: null });
   const [xboxGamePass, setXboxGamePass] = useState({ monthLabel: null, announcementUrl: null, games: [], leaving: [] });
   const [steamFreeGames, setSteamFreeGames] = useState([]);
   const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
@@ -366,6 +366,9 @@ export default function LandingPage({ session }) {
         monthLabel: psMonthlyJson?.monthLabel || null,
         announcementUrl: psMonthlyJson?.announcementUrl || null,
         games: psMonthlyJson?.games || [],
+        catalog: psMonthlyJson?.catalog || [],
+        catalogMonthLabel: psMonthlyJson?.catalogMonthLabel || null,
+        catalogUrl: psMonthlyJson?.catalogUrl || null,
       });
       setXboxGamePass({
         monthLabel: gamePassJson?.monthLabel || null,
@@ -1769,41 +1772,49 @@ export default function LandingPage({ session }) {
               )}
             </div>
 
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-5">
               {xboxGamePass.games.length === 0 ? (
                 <p className="text-sm text-[var(--gp-muted)]">
                   Fetching this month&apos;s Xbox Game Pass additions from Xbox Wire...
                 </p>
               ) : (
-                xboxGamePass.games.map((game) => (
-                  <a
-                    key={game.id}
-                    href={game.storeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-3.5 rounded-2xl border border-emerald-400/30 bg-[var(--gp-bg-elevated)] p-3.5 transition hover:border-emerald-300"
-                  >
-                    {game.coverImageUrl && (
-                      <img
-                        src={game.coverImageUrl}
-                        alt={game.title}
-                        loading="lazy"
-                        className="h-16 w-24 shrink-0 rounded-xl object-cover"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <span className="font-mono-num text-[10px] font-extrabold text-emerald-400">
-                        GAME PASS · {game.dateLabel ? game.dateLabel.toUpperCase() : "NEW"}
-                      </span>
-                      <p className="mt-0.5 truncate font-display text-sm font-bold">
-                        {game.title}
-                      </p>
-                      <p className="truncate text-xs text-[var(--gp-muted)]">
-                        {game.platforms || "View on Xbox Store ↗"}
-                      </p>
-                    </div>
-                  </a>
-                ))
+                <div className="lp-marquee-viewport">
+                  <div className="lp-marquee-track">
+                    {[...xboxGamePass.games, ...xboxGamePass.games].map((game, idx) => (
+                      <a
+                        key={`${game.id}-${idx}`}
+                        href={game.storeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="lp-marquee-card border border-emerald-400/30 hover:border-emerald-300"
+                      >
+                        {game.coverImageUrl ? (
+                          <img
+                            src={game.coverImageUrl}
+                            alt={game.title}
+                            loading="lazy"
+                            className="h-14 w-20 shrink-0 rounded-xl object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl border border-emerald-400/25 bg-emerald-400/10 font-mono-num text-[10px] font-extrabold text-emerald-300">
+                            GAME PASS
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono-num text-[10px] font-extrabold text-emerald-400">
+                            {game.dateLabel ? game.dateLabel.toUpperCase() : "NEW"}
+                          </span>
+                          <p className="mt-0.5 truncate font-display text-sm font-bold">
+                            {game.title}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--gp-muted)]">
+                            {game.platforms || "Xbox Store ↗"}
+                          </p>
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -1827,36 +1838,44 @@ export default function LandingPage({ session }) {
                 </span>
               </div>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {xboxGamePass.leaving.map((game) => (
-                  <a
-                    key={game.id}
-                    href={game.storeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-3.5 rounded-2xl border border-amber-400/30 bg-[var(--gp-bg-elevated)] p-3.5 transition hover:border-amber-300"
-                  >
-                    {game.coverImageUrl && (
-                      <img
-                        src={game.coverImageUrl}
-                        alt={game.title}
-                        loading="lazy"
-                        className="h-16 w-24 shrink-0 rounded-xl object-cover"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <span className="font-mono-num text-[10px] font-extrabold text-amber-300">
-                        LEAVING {game.leaveDate ? game.leaveDate.toUpperCase() : "SOON"}
-                      </span>
-                      <p className="mt-0.5 truncate font-display text-sm font-bold">
-                        {game.title}
-                      </p>
-                      <p className="truncate text-xs text-[var(--gp-muted)]">
-                        {game.platforms || "Save before it leaves ↗"}
-                      </p>
-                    </div>
-                  </a>
-                ))}
+              <div className="mt-5">
+                <div className="lp-marquee-viewport">
+                  <div className="lp-marquee-track lp-marquee-track--reverse">
+                    {[...xboxGamePass.leaving, ...xboxGamePass.leaving].map((game, idx) => (
+                      <a
+                        key={`${game.id}-${idx}`}
+                        href={game.storeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="lp-marquee-card border border-amber-400/30 hover:border-amber-300"
+                      >
+                        {game.coverImageUrl ? (
+                          <img
+                            src={game.coverImageUrl}
+                            alt={game.title}
+                            loading="lazy"
+                            className="h-14 w-20 shrink-0 rounded-xl object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl border border-amber-400/25 bg-amber-400/10 font-mono-num text-[10px] font-extrabold text-amber-300">
+                            LEAVING
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono-num text-[10px] font-extrabold text-amber-300">
+                            {game.leaveDate ? `LEAVING ${game.leaveDate.toUpperCase()}` : "LEAVING SOON"}
+                          </span>
+                          <p className="mt-0.5 truncate font-display text-sm font-bold">
+                            {game.title}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--gp-muted)]">
+                            {game.platforms || "Save before it leaves ↗"}
+                          </p>
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1952,13 +1971,17 @@ export default function LandingPage({ session }) {
                     rel="noreferrer"
                     className="flex items-center gap-3.5 rounded-2xl border border-indigo-400/30 bg-[var(--gp-bg-elevated)] p-3.5 transition hover:border-indigo-300"
                   >
-                    {game.coverImageUrl && (
+                    {game.coverImageUrl ? (
                       <img
                         src={game.coverImageUrl}
                         alt={game.title}
                         loading="lazy"
                         className="h-16 w-24 shrink-0 rounded-xl object-cover"
                       />
+                    ) : (
+                      <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-400/10 font-mono-num text-[10px] font-extrabold text-indigo-300">
+                        PS PLUS
+                      </div>
                     )}
                     <div className="min-w-0 flex-1">
                       <span className="font-mono-num text-[10px] font-extrabold text-indigo-300">
@@ -1978,6 +2001,74 @@ export default function LandingPage({ session }) {
               )}
             </div>
           </div>
+
+          {/* LIVE PS PLUS EXTRA & PREMIUM GAME CATALOG MARQUEE */}
+          {psPlusMonthly.catalog?.length > 0 && (
+            <div id="ps-plus-catalog" className="lp-panel p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="lp-section-kicker" style={{ color: "#a5b4fc" }}>
+                    03E // PS PLUS EXTRA &amp; PREMIUM · GAME CATALOG
+                  </p>
+                  <h3 className="mt-1 font-display text-2xl font-extrabold">
+                    {psPlusMonthly.catalogMonthLabel
+                      ? `${psPlusMonthly.catalogMonthLabel} Game Catalog Additions`
+                      : "New in Game Catalog"}
+                  </h3>
+                </div>
+                {psPlusMonthly.catalogUrl && (
+                  <a
+                    href={psPlusMonthly.catalogUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="lp-store-pill lp-store-pill--ps hover:border-indigo-300"
+                  >
+                    {psPlusMonthly.catalog.length} GAMES · BLOG ↗
+                  </a>
+                )}
+              </div>
+
+              <div className="mt-5">
+                <div className="lp-marquee-viewport">
+                  <div className="lp-marquee-track lp-marquee-track--fast">
+                    {[...psPlusMonthly.catalog, ...psPlusMonthly.catalog].map((game, idx) => (
+                      <a
+                        key={`${game.id}-${idx}`}
+                        href={game.storeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="lp-marquee-card border border-indigo-400/30 hover:border-indigo-300"
+                      >
+                        {game.coverImageUrl ? (
+                          <img
+                            src={game.coverImageUrl}
+                            alt={game.title}
+                            loading="lazy"
+                            className="h-14 w-20 shrink-0 rounded-xl object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-400/10 font-mono-num text-[10px] font-extrabold text-indigo-300">
+                            PS PLUS
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono-num text-[10px] font-extrabold text-indigo-300">
+                            {game.tier?.toUpperCase() || "EXTRA / PREMIUM"}
+                          </span>
+                          <p className="mt-0.5 truncate font-display text-sm font-bold">
+                            {game.title}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--gp-muted)]">
+                            {game.platforms || "PlayStation Store ↗"}
+                          </p>
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

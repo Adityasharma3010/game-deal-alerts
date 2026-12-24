@@ -353,6 +353,45 @@ function decodeHtmlEntities(str) {
     .trim();
 }
 
+function parsePsCatalogEntries(body, fallbackUrl) {
+  const catalog = [];
+  const seen = new Set();
+  let currentTier = "Extra / Premium";
+
+  const strongs = [...String(body || "").matchAll(/<strong[^>]*>([\s\S]*?)<\/strong>/gi)].map((m) =>
+    decodeHtmlEntities(m[1].replace(/<[^>]+>/g, "")),
+  );
+
+  for (const text of strongs) {
+    if (!text) continue;
+    if (/playstation plus premium/i.test(text) && !text.includes("|")) {
+      currentTier = "Premium";
+      continue;
+    }
+    if (/extra and premium/i.test(text)) {
+      currentTier = "Extra / Premium";
+      continue;
+    }
+    const pipeIdx = text.indexOf("|");
+    if (pipeIdx === -1) continue;
+    const title = text.slice(0, pipeIdx).trim();
+    const platforms = text.slice(pipeIdx + 1).trim();
+    if (!title || !/ps4|ps5|ps1|ps2|psp|ps vr/i.test(platforms)) continue;
+    const key = title.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    catalog.push({
+      id: `ps-cat-${key.replace(/[^a-z0-9]+/g, "-")}`,
+      store: "ps",
+      title,
+      platforms,
+      tier: currentTier,
+      storeUrl: fallbackUrl,
+    });
+  }
+  return catalog;
+}
+
 export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const res = await fetch(PS_BLOG_RSS_URL, {
@@ -360,52 +399,86 @@ export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   if (!res?.ok) {
-    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [] };
+    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [], catalog: [], catalogMonthLabel: null, catalogUrl: null };
   }
 
   const xml = await res.text();
-  const items = [...xml.matchAll(/<item>[\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>[\s\S]*?<\/item>/g)];
-  const monthlyItem = items.find((m) => /playstation plus monthly games for/i.test(m[1]));
-  if (!monthlyItem) {
-    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [] };
+  const itemBlocks = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]);
+  const monthlyBlock = itemBlocks.find((b) => /<title>[^<]*playstation plus monthly games for/i.test(b));
+  const catalogBlock = itemBlocks.find((b) => /<title>[^<]*playstation plus game catalog for/i.test(b));
+
+  let monthLabel = null;
+  let announcementTitle = null;
+  let announcementUrl = null;
+  let games = [];
+
+  if (monthlyBlock) {
+    announcementTitle = decodeHtmlEntities(monthlyBlock.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1] || "");
+    announcementUrl = decodeHtmlEntities(monthlyBlock.match(/<link>([\s\S]*?)<\/link>/)?.[1] || "");
+    const match = announcementTitle.match(/Monthly Games for\s+([^:]+):\s*(.+)$/i);
+    monthLabel = match?.[1]?.trim() || null;
+    const rawList = match?.[2] || "";
+    const titles = rawList
+      .split(/,\s*|\s+and\s+/i)
+      .map((t) => decodeHtmlEntities(t).replace(/\.$/, "").trim())
+      .filter((t) => t.length >= 2)
+      .slice(0, 4);
+
+    games = await Promise.all(
+      titles.map(async (title) => {
+        const results = await searchPlayStationGames(title, cc).catch(() => []);
+        const target = normalizeStrictTitle(title);
+        const hit =
+          results.find((g) => normalizeStrictTitle(g.title) === target) ||
+          results.find((g) => normalizeStrictTitle(g.title).startsWith(`${target} `)) ||
+          results[0] ||
+          null;
+        return {
+          id: hit?.id || `ps-plus-${target.replace(/\s+/g, "-")}`,
+          store: "ps",
+          title,
+          coverImageUrl: hit?.coverImageUrl || null,
+          currentPrice: 0,
+          originalPrice: hit?.currentPrice && hit.currentPrice > 0 ? hit.currentPrice : null,
+          discountPercent: 100,
+          currency: getRegionCurrencyCode(cc) || "INR",
+          storeUrl: hit?.storeUrl || announcementUrl || `https://store.playstation.com/en-${cc.toLowerCase()}/search/${encodeURIComponent(title)}`,
+          isPsPlusMonthly: true,
+        };
+      }),
+    );
   }
 
-  const announcementTitle = decodeHtmlEntities(monthlyItem[1]);
-  const announcementUrl = decodeHtmlEntities(monthlyItem[2]);
-  const match = announcementTitle.match(/Monthly Games for\s+([^:]+):\s*(.+)$/i);
-  const monthLabel = match?.[1]?.trim() || null;
-  const rawList = match?.[2] || "";
-  const titles = rawList
-    .split(/,\s*|\s+and\s+/i)
-    .map((t) => decodeHtmlEntities(t).replace(/\.$/, "").trim())
-    .filter((t) => t.length >= 2)
-    .slice(0, 4);
+  let catalogMonthLabel = null;
+  let catalogUrl = null;
+  let catalog = [];
 
-  const games = await Promise.all(
-    titles.map(async (title) => {
-      const results = await searchPlayStationGames(title, cc).catch(() => []);
-      const target = normalizeStrictTitle(title);
-      const hit =
-        results.find((g) => normalizeStrictTitle(g.title) === target) ||
-        results.find((g) => normalizeStrictTitle(g.title).startsWith(`${target} `)) ||
-        results[0] ||
-        null;
-      return {
-        id: hit?.id || `ps-plus-${target.replace(/\s+/g, "-")}`,
-        store: "ps",
-        title,
-        coverImageUrl: hit?.coverImageUrl || null,
-        currentPrice: 0,
-        originalPrice: hit?.currentPrice && hit.currentPrice > 0 ? hit.currentPrice : null,
-        discountPercent: 100,
-        currency: getRegionCurrencyCode(cc) || "INR",
-        storeUrl: hit?.storeUrl || announcementUrl || `https://store.playstation.com/en-${cc.toLowerCase()}/search/${encodeURIComponent(title)}`,
-        isPsPlusMonthly: true,
-      };
-    }),
-  );
+  if (catalogBlock) {
+    const catTitle = decodeHtmlEntities(catalogBlock.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1] || "");
+    catalogUrl = decodeHtmlEntities(catalogBlock.match(/<link>([\s\S]*?)<\/link>/)?.[1] || "");
+    const catMatch = catTitle.match(/Game Catalog for\s+([^:]+):/i);
+    catalogMonthLabel = catMatch?.[1]?.trim() || monthLabel;
+    const catBody = catalogBlock.match(/<content:encoded><!\[CDATA\[([\s\S]*?)\]\]><\/content:encoded>/)?.[1] || "";
+    const rawCatalog = parsePsCatalogEntries(catBody, catalogUrl).slice(0, 12);
 
-  return { monthLabel, announcementTitle, announcementUrl, games };
+    catalog = await Promise.all(
+      rawCatalog.map(async (entry) => {
+        const results = await searchPlayStationGames(entry.title, cc).catch(() => []);
+        const target = normalizeStrictTitle(entry.title);
+        const hit =
+          results.find((g) => normalizeStrictTitle(g.title) === target) ||
+          results.find((g) => normalizeStrictTitle(g.title).startsWith(`${target} `)) ||
+          null;
+        return {
+          ...entry,
+          coverImageUrl: hit?.coverImageUrl || null,
+          storeUrl: hit?.storeUrl || entry.storeUrl,
+        };
+      }),
+    );
+  }
+
+  return { monthLabel, announcementTitle, announcementUrl, games, catalog, catalogMonthLabel, catalogUrl };
 }
 
 const PS_FEATURED_QUERIES = ["Cyberpunk 2077", "Alan Wake 2", "Elden Ring", "God of War"];
