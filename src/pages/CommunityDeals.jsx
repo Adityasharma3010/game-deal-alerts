@@ -36,6 +36,9 @@ export default function CommunityDeals() {
   const [originalPrice, setOriginalPrice] = useState("");
   const [dealUrl, setDealUrl] = useState("");
   const [note, setNote] = useState("");
+  const [autofillLoading, setAutofillLoading] = useState(false);
+  const [autofillResults, setAutofillResults] = useState([]);
+  const [autofillNote, setAutofillNote] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -66,6 +69,82 @@ export default function CommunityDeals() {
       (a, b) => b.voteCount - a.voteCount || new Date(b.created_at) - new Date(a.created_at),
     );
   }, [deals, storeFilter, sortBy]);
+
+  async function handleAutofillSearch() {
+    const q = title.trim();
+    if (q.length < 2) {
+      setAutofillNote("Type at least 2 characters in the title box first.");
+      setAutofillResults([]);
+      return;
+    }
+    if (store === "other") {
+      setAutofillNote("Auto-fill works for Steam, Epic, Xbox, and PlayStation.");
+      setAutofillResults([]);
+      return;
+    }
+    setAutofillLoading(true);
+    setAutofillNote("");
+    setAutofillResults([]);
+    try {
+      const endpoint =
+        store === "steam"
+          ? `/api/steam-search?q=${encodeURIComponent(q)}`
+          : store === "epic"
+            ? `/api/epic-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(regionCode)}`
+            : store === "ps"
+              ? `/api/xbox-search?store=ps&q=${encodeURIComponent(q)}&cc=${encodeURIComponent(regionCode)}`
+              : `/api/xbox-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(regionCode)}`;
+      const res = await fetch(endpoint);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Search failed.");
+      const list = (data?.games || []).slice(0, 5);
+      if (!list.length) {
+        setAutofillNote("No matching listings found — you can still fill manually.");
+      } else {
+        setAutofillResults(list);
+      }
+    } catch (err) {
+      setAutofillNote(err?.message || "Auto-fill unavailable right now.");
+    } finally {
+      setAutofillLoading(false);
+    }
+  }
+
+  async function handlePickAutofill(item) {
+    setAutofillResults([]);
+    setTitle(item.title || title);
+    if (item.storeUrl) setDealUrl(item.storeUrl);
+    if (item.currentPrice !== null && item.currentPrice !== undefined) {
+      setPrice(String(item.currentPrice));
+    }
+    if (item.originalPrice !== null && item.originalPrice !== undefined && item.originalPrice > (item.currentPrice ?? 0)) {
+      setOriginalPrice(String(item.originalPrice));
+    } else {
+      setOriginalPrice("");
+    }
+    // For Steam search items, fetch regional details so price & original price auto-populate.
+    if (store === "steam" && item.steamAppId && (item.currentPrice === null || item.currentPrice === undefined)) {
+      setAutofillLoading(true);
+      try {
+        const detRes = await fetch(
+          `/api/steam-details?appid=${encodeURIComponent(item.steamAppId)}&cc=${encodeURIComponent(regionCode)}`,
+        );
+        const det = await detRes.json().catch(() => null);
+        const ed = det?.editions?.[0];
+        if (ed?.currentPrice !== null && ed?.currentPrice !== undefined) {
+          setPrice(String(ed.currentPrice));
+        }
+        if (ed?.originalPrice && ed.originalPrice > (ed.currentPrice ?? 0)) {
+          setOriginalPrice(String(ed.originalPrice));
+        }
+      } catch {
+        // leave manual input editable
+      } finally {
+        setAutofillLoading(false);
+      }
+    }
+    setAutofillNote("Auto-filled! You can tweak any field before posting.");
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -163,14 +242,30 @@ export default function CommunityDeals() {
             Post a verified deal
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Game title & edition"
-              className="gp-input"
-              required
-            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (autofillResults.length) setAutofillResults([]);
+                }}
+                placeholder="Game title & edition"
+                className="gp-input min-w-0 flex-1"
+                required
+              />
+              {store !== "other" && (
+                <button
+                  type="button"
+                  onClick={() => void handleAutofillSearch()}
+                  disabled={autofillLoading}
+                  title="Search storefront and auto-fill price & link"
+                  className="shrink-0 rounded-xl border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] px-3 py-2 font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-accent)] transition hover:brightness-110 disabled:opacity-50"
+                >
+                  {autofillLoading ? "…" : "Auto-Fill"}
+                </button>
+              )}
+            </div>
             <Select
               value={store}
               onChange={setStore}
@@ -220,6 +315,31 @@ export default function CommunityDeals() {
               required
             />
           </div>
+          {autofillResults.length > 0 && (
+            <div className="space-y-1.5 rounded-xl border border-[var(--gp-accent-border)] bg-[var(--gp-bg-elevated)] p-2.5">
+              <p className="px-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-muted)]">
+                Pick a match to auto-fill
+              </p>
+              {autofillResults.map((item) => (
+                <button
+                  key={`${store}-${item.id || item.steamAppId || item.title}`}
+                  type="button"
+                  onClick={() => void handlePickAutofill(item)}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-white/[0.06]"
+                >
+                  <span className="truncate font-semibold text-[var(--gp-text)]">{item.title}</span>
+                  <span className="shrink-0 font-mono-num font-bold text-[var(--gp-accent)]">
+                    {item.currentPrice !== null && item.currentPrice !== undefined
+                      ? formatMoney(item.currentPrice, item.currency || getRegion(regionCode)?.currency || "INR")
+                      : "Select ↗"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {autofillNote && (
+            <p className="font-mono-num text-[11px] text-[var(--gp-muted)]">{autofillNote}</p>
+          )}
           <input
             type="text"
             value={note}
