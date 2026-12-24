@@ -319,6 +319,7 @@ export async function getMyTrackedGames() {
       edition,
       steam_package_id,
       gmg_region_code,
+      wishlist_id,
       created_at,
       updated_at,
       game:game_catalog (
@@ -378,6 +379,7 @@ export async function getMyTrackedGames() {
       edition: trackedGame.edition,
       steamPackageId: trackedGame.steam_package_id ?? null,
       gmgRegionCode: trackedGame.gmg_region_code ?? "IN",
+      wishlistId: trackedGame.wishlist_id ?? null,
       coverImageUrl: trackedGame.game?.cover_image_url ?? null,
       steamAppId: trackedGame.game?.steam_app_id ?? null,
       createdAt: trackedGame.created_at,

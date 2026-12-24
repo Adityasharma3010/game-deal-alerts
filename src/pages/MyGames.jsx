@@ -15,6 +15,14 @@ import {
   setTrackedGamePaused,
 } from "../services/games";
 import { getMyPriceHistory } from "../services/stores";
+import {
+  assignGameWishlist,
+  createWishlist,
+  deleteWishlist,
+  getMyWishlists,
+  getWishlistColorMeta,
+  WISHLIST_COLORS,
+} from "../services/wishlists";
 import AddGameModal from "../components/AddGameModal";
 import EditGameAlertsModal from "../components/EditGameAlertsModal";
 import GamePagination from "../components/GamePagination";
@@ -190,7 +198,18 @@ function formatRelativeTime(iso) {
   return `${days}d ago`;
 }
 
-function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, togglingPause, lang = "en" }) {
+function GameCard({
+  game,
+  snapshot,
+  wishlists = [],
+  onAssignWishlist,
+  onEdit,
+  onRemove,
+  onTogglePause,
+  removing,
+  togglingPause,
+  lang = "en",
+}) {
   const cardRef = useRef(null);
   const [hovered, setHovered] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
@@ -839,6 +858,35 @@ function GameCard({ game, snapshot, onEdit, onRemove, onTogglePause, removing, t
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {wishlists.length > 0 && onAssignWishlist && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black/45 px-1.5 py-0.5"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    game.wishlistId
+                      ? getWishlistColorMeta(wishlists.find((w) => w.id === game.wishlistId)?.color).dot
+                      : "bg-slate-400"
+                  }`}
+                />
+                <select
+                  aria-label={`Assign list for ${game.title}`}
+                  value={game.wishlistId || ""}
+                  onChange={(e) => onAssignWishlist(game.id, e.target.value || null)}
+                  className="bg-transparent font-mono-num text-[10px] font-bold text-slate-200 outline-none"
+                >
+                  <option value="" className="bg-[#0e1118] text-slate-300">
+                    No list
+                  </option>
+                  {wishlists.map((wl) => (
+                    <option key={wl.id} value={wl.id} className="bg-[#0e1118] text-white">
+                      {wl.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             {snapshot && Number(snapshot.original_price) > Number(snapshot.price) && (
               <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-400/15 px-2 py-0.5 font-mono-num text-[10px] font-bold text-emerald-300">
                 Save {price(Number(snapshot.original_price) - Number(snapshot.price), snapshot.currency || "INR")}
@@ -938,6 +986,12 @@ export default function MyGames() {
   const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic | both
   const [statusFilter, setStatusFilter] = useState("all"); // all | active | standby
   const [sortBy, setSortBy] = useState("default"); // default | title | rules
+  const [wishlists, setWishlists] = useState([]);
+  const [wishlistFilter, setWishlistFilter] = useState("all");
+  const [creatingList, setCreatingList] = useState(false);
+  const [newListName, setNewListName] = useState("");
+  const [newListColor, setNewListColor] = useState("cyan");
+  const [listBusy, setListBusy] = useState(false);
 
   const filteredGames = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -961,6 +1015,10 @@ export default function MyGames() {
       const isActive = formatAlertStatus(game.rules) === "Active";
       if (statusFilter === "active" && !isActive) return false;
       if (statusFilter === "standby" && isActive) return false;
+      if (wishlistFilter === "unassigned" && game.wishlistId) return false;
+      if (wishlistFilter !== "all" && wishlistFilter !== "unassigned" && game.wishlistId !== wishlistFilter) {
+        return false;
+      }
       return true;
     });
 
@@ -974,10 +1032,14 @@ export default function MyGames() {
       );
     }
     return list;
-  }, [games, searchQuery, storeFilter, statusFilter, sortBy]);
+  }, [games, searchQuery, storeFilter, statusFilter, wishlistFilter, sortBy]);
 
   const hasActiveFilters =
-    Boolean(searchQuery.trim()) || storeFilter !== "all" || statusFilter !== "all" || sortBy !== "default";
+    Boolean(searchQuery.trim()) ||
+    storeFilter !== "all" ||
+    statusFilter !== "all" ||
+    wishlistFilter !== "all" ||
+    sortBy !== "default";
   const count = games.length;
   const filteredCount = filteredGames.length;
   const totalPages = Math.max(1, Math.ceil(filteredCount / GAMES_PAGE_SIZE));
@@ -1025,12 +1087,14 @@ export default function MyGames() {
     if (refreshInFlightRef.current) return null;
     refreshInFlightRef.current = true;
     try {
-      const [freshGames, historyRows] = await Promise.all([
+      const [freshGames, historyRows, freshWishlists] = await Promise.all([
         getMyTrackedGames(),
         getMyPriceHistory(150).catch(() => []),
+        getMyWishlists().catch(() => []),
       ]);
       setGames(freshGames);
       setPriceSnapshots(historyRows);
+      setWishlists(freshWishlists);
       setError("");
       return freshGames;
     } finally {
@@ -1061,11 +1125,13 @@ export default function MyGames() {
     Promise.all([
       getMyTrackedGames(),
       getMyPriceHistory(150).catch(() => []),
+      getMyWishlists().catch(() => []),
     ])
-      .then(([rows, historyRows]) => {
+      .then(([rows, historyRows, listRows]) => {
         if (active) {
           setGames(rows);
           setPriceSnapshots(historyRows);
+          setWishlists(listRows);
         }
       })
       .catch((loadError) => {
@@ -1488,6 +1554,7 @@ export default function MyGames() {
                     setSearchQuery("");
                     setStoreFilter("all");
                     setStatusFilter("all");
+                    setWishlistFilter("all");
                     setSortBy("default");
                     setPage(1);
                   }}
@@ -1500,6 +1567,144 @@ export default function MyGames() {
                 {filteredCount}/{count}
               </span>
             </div>
+          </div>
+
+          {/* Wishlists & Categories Strip */}
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/60 px-3.5 py-2.5">
+            <span className="font-mono-num text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--gp-muted)]">
+              Lists
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setWishlistFilter("all");
+                setPage(1);
+              }}
+              className={`rounded-lg border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                wishlistFilter === "all"
+                  ? "border-[var(--gp-accent)] bg-[var(--gp-accent)]/15 text-[var(--gp-accent)]"
+                  : "border-[var(--gp-border)] text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+              }`}
+            >
+              All ({games.length})
+            </button>
+            {wishlists.map((wl) => {
+              const meta = getWishlistColorMeta(wl.color);
+              const itemCount = games.filter((g) => g.wishlistId === wl.id).length;
+              const selected = wishlistFilter === wl.id;
+              return (
+                <div
+                  key={wl.id}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                    selected
+                      ? meta.ring
+                      : "border-[var(--gp-border)] text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWishlistFilter(wl.id);
+                      setPage(1);
+                    }}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                    {wl.name} ({itemCount})
+                  </button>
+                  <button
+                    type="button"
+                    title={`Delete list "${wl.name}"`}
+                    aria-label={`Delete list ${wl.name}`}
+                    onClick={async () => {
+                      try {
+                        await deleteWishlist(wl.id);
+                        setWishlists((prev) => prev.filter((item) => item.id !== wl.id));
+                        setGames((prev) =>
+                          prev.map((g) => (g.wishlistId === wl.id ? { ...g, wishlistId: null } : g)),
+                        );
+                        if (wishlistFilter === wl.id) setWishlistFilter("all");
+                      } catch (err) {
+                        setActionError(err.message || "Unable to delete list.");
+                      }
+                    }}
+                    className="ml-0.5 text-slate-400 transition hover:text-red-300"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+            {!creatingList ? (
+              <button
+                type="button"
+                onClick={() => setCreatingList(true)}
+                className="rounded-lg border border-dashed border-[var(--gp-border)] px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-accent)] transition hover:border-[var(--gp-accent)]"
+              >
+                + New List
+              </button>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newListName.trim() || listBusy) return;
+                  setListBusy(true);
+                  setActionError("");
+                  try {
+                    const created = await createWishlist({ name: newListName, color: newListColor });
+                    setWishlists((prev) => [...prev, created]);
+                    setNewListName("");
+                    setCreatingList(false);
+                  } catch (err) {
+                    setActionError(err.message || "Unable to create list.");
+                  } finally {
+                    setListBusy(false);
+                  }
+                }}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={newListName}
+                  onChange={(e) => setNewListName(e.target.value)}
+                  maxLength={40}
+                  placeholder="e.g. Playing Soon"
+                  autoFocus
+                  className="w-36 rounded-lg border border-[var(--gp-border)] bg-[var(--gp-bg)] px-2.5 py-1 text-xs text-[var(--gp-text)] outline-none focus:border-[var(--gp-accent)]"
+                />
+                <div className="flex items-center gap-1">
+                  {WISHLIST_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={c.label}
+                      aria-label={`Color ${c.label}`}
+                      onClick={() => setNewListColor(c.id)}
+                      className={`h-4 w-4 rounded-full ${c.dot} ${
+                        newListColor === c.id ? "ring-2 ring-white ring-offset-1 ring-offset-[#0b0e17]" : "opacity-60 hover:opacity-100"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="submit"
+                  disabled={listBusy || !newListName.trim()}
+                  className="rounded-lg bg-[var(--gp-accent)] px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase text-[#041019] disabled:opacity-50"
+                >
+                  {listBusy ? "…" : "Save"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatingList(false);
+                    setNewListName("");
+                  }}
+                  className="font-mono-num text-[10px] text-[var(--gp-muted)] hover:text-white"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
           </div>
 
           {paginatedGames.length === 0 ? (
@@ -1528,6 +1733,21 @@ export default function MyGames() {
                   key={game.id}
                   game={game}
                   snapshot={latestSnapshotForGame(game)}
+                  wishlists={wishlists}
+                  onAssignWishlist={async (trackedId, nextWishlistId) => {
+                    setActionError("");
+                    setGames((prev) =>
+                      prev.map((item) =>
+                        item.id === trackedId ? { ...item, wishlistId: nextWishlistId } : item,
+                      ),
+                    );
+                    try {
+                      await assignGameWishlist(trackedId, nextWishlistId);
+                    } catch (err) {
+                      setActionError(err.message || "Unable to update list.");
+                      void refreshGames();
+                    }
+                  }}
                   lang={lang}
                   onEdit={(selected) => {
                     setActionError("");
