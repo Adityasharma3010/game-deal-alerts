@@ -9,7 +9,9 @@ export async function getMyProfile(): Promise<UserProfile> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("display_name, default_region_code, default_currency")
+    .select(
+      "display_name, default_region_code, default_currency, discord_webhook_url, telegram_bot_token, telegram_chat_id, webhook_alerts_enabled",
+    )
     .eq("id", user.id)
     .maybeSingle();
   if (profileError) throw profileError;
@@ -20,6 +22,10 @@ export async function getMyProfile(): Promise<UserProfile> {
     displayName: String(profile?.display_name ?? user.user_metadata?.display_name ?? ""),
     regionCode: String(profile?.default_region_code || "IN"),
     currency: String(profile?.default_currency || "INR"),
+    discordWebhookUrl: String(profile?.discord_webhook_url || ""),
+    telegramBotToken: String(profile?.telegram_bot_token || ""),
+    telegramChatId: String(profile?.telegram_chat_id || ""),
+    webhookAlertsEnabled: Boolean(profile?.webhook_alerts_enabled),
   };
 }
 
@@ -80,4 +86,77 @@ export async function updateMyPassword({
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
+}
+
+export async function updateMyWebhookSettings({
+  discordWebhookUrl,
+  telegramBotToken,
+  telegramChatId,
+  webhookAlertsEnabled,
+}: {
+  discordWebhookUrl: string;
+  telegramBotToken: string;
+  telegramChatId: string;
+  webhookAlertsEnabled: boolean;
+}): Promise<void> {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  const user = userData.user;
+  if (!user) throw new Error("You must be signed in to update webhook settings.");
+
+  const cleanDiscord = discordWebhookUrl.trim();
+  const cleanToken = telegramBotToken.trim();
+  const cleanChatId = telegramChatId.trim();
+
+  if (
+    cleanDiscord &&
+    !/^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+/i.test(cleanDiscord)
+  ) {
+    throw new Error("Discord webhook URL must start with https://discord.com/api/webhooks/");
+  }
+  if ((cleanToken && !cleanChatId) || (!cleanToken && cleanChatId)) {
+    throw new Error("Enter both your Telegram bot token and chat ID, or leave both blank.");
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      discord_webhook_url: cleanDiscord || null,
+      telegram_bot_token: cleanToken || null,
+      telegram_chat_id: cleanChatId || null,
+      webhook_alerts_enabled: webhookAlertsEnabled,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", user.id);
+  if (error) throw error;
+}
+
+export async function sendTestWebhook({
+  discordWebhookUrl,
+  telegramBotToken,
+  telegramChatId,
+}: {
+  discordWebhookUrl: string;
+  telegramBotToken: string;
+  telegramChatId: string;
+}): Promise<{ sent: string[]; errors: string[] }> {
+  const res = await fetch("/api/region?action=test-webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      discordWebhookUrl: discordWebhookUrl.trim(),
+      telegramBotToken: telegramBotToken.trim(),
+      telegramChatId: telegramChatId.trim(),
+    }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    sent?: string[];
+    errors?: string[];
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(payload.error || "Test webhook failed.");
+  }
+  return { sent: payload.sent || [], errors: payload.errors || [] };
 }

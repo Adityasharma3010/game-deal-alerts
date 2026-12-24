@@ -1,6 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { saveMyRegionalPreference, SUPPORTED_REGIONS } from "../services/regions";
-import { getMyProfile, updateMyPassword, updateMyProfile } from "../services/profile";
+import {
+  getMyProfile,
+  sendTestWebhook,
+  updateMyPassword,
+  updateMyProfile,
+  updateMyWebhookSettings,
+} from "../services/profile";
 import Select from "../components/Select";
 import HudSkeleton from "../components/HudSkeleton";
 import { BlindsButton, TiltCard } from "../components/MotionPrimitives";
@@ -43,6 +49,15 @@ export default function Settings() {
   const [psnMessage, setPsnMessage] = useState("");
   const [psnError, setPsnError] = useState("");
 
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState("");
+  const [telegramBotToken, setTelegramBotToken] = useState("");
+  const [telegramChatId, setTelegramChatId] = useState("");
+  const [webhookAlertsEnabled, setWebhookAlertsEnabled] = useState(false);
+  const [savingWebhooks, setSavingWebhooks] = useState(false);
+  const [testingWebhooks, setTestingWebhooks] = useState(false);
+  const [webhookMessage, setWebhookMessage] = useState("");
+  const [webhookError, setWebhookError] = useState("");
+
   useEffect(() => {
     let active = true;
     getMyProfile()
@@ -51,6 +66,10 @@ export default function Settings() {
         setDisplayName(profile.displayName);
         setEmail(profile.email);
         setRegionCode(profile.regionCode);
+        setDiscordWebhookUrl(profile.discordWebhookUrl || "");
+        setTelegramBotToken(profile.telegramBotToken || "");
+        setTelegramChatId(profile.telegramChatId || "");
+        setWebhookAlertsEnabled(Boolean(profile.webhookAlertsEnabled));
       })
       .catch((err: unknown) => {
         if (active) setProfileError(err instanceof Error ? err.message : "Unable to load account settings.");
@@ -146,6 +165,52 @@ export default function Settings() {
     setPsnTokenInput("");
     setPsnError("");
     setPsnMessage("PSN session token cleared from this tab.");
+  }
+
+  async function handleSaveWebhooks(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingWebhooks(true);
+    setWebhookError("");
+    setWebhookMessage("");
+    try {
+      await updateMyWebhookSettings({
+        discordWebhookUrl,
+        telegramBotToken,
+        telegramChatId,
+        webhookAlertsEnabled,
+      });
+      setWebhookMessage(
+        webhookAlertsEnabled
+          ? "Webhook alert settings saved and enabled."
+          : "Webhook alert settings saved (currently paused).",
+      );
+    } catch (err) {
+      setWebhookError(err instanceof Error ? err.message : "Unable to save webhook settings.");
+    } finally {
+      setSavingWebhooks(false);
+    }
+  }
+
+  async function handleTestWebhooks() {
+    setTestingWebhooks(true);
+    setWebhookError("");
+    setWebhookMessage("");
+    try {
+      const result = await sendTestWebhook({
+        discordWebhookUrl,
+        telegramBotToken,
+        telegramChatId,
+      });
+      const okMsg = result.sent.length ? `Test alert sent to ${result.sent.join(" & ")}.` : "";
+      if (result.errors.length) {
+        setWebhookError(result.errors.join(" · "));
+      }
+      if (okMsg) setWebhookMessage(okMsg);
+    } catch (err) {
+      setWebhookError(err instanceof Error ? err.message : "Unable to send test alert.");
+    } finally {
+      setTestingWebhooks(false);
+    }
   }
 
   const inputClass = "gp-input";
@@ -360,6 +425,109 @@ export default function Settings() {
                   Disconnect &amp; Clear Token
                 </button>
               )}
+            </div>
+          </TiltCard>
+
+          <TiltCard as="form" maxTilt={3} onSubmit={handleSaveWebhooks} className="max-w-2xl space-y-5 rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.03] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+                  Instant Channels · Alongside Email
+                </p>
+                <h2 className="font-display mt-1 text-lg font-semibold text-white">
+                  Discord &amp; Telegram Webhook Alerts
+                </h2>
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider ${
+                  webhookAlertsEnabled
+                    ? "border-emerald-400/35 bg-emerald-400/10 text-emerald-300"
+                    : "border-white/15 bg-white/[0.04] text-slate-300"
+                }`}
+              >
+                {webhookAlertsEnabled ? "Enabled" : "Paused"}
+              </span>
+            </div>
+
+            <p className="text-xs leading-5 text-slate-400">
+              Receive real-time deal notifications in a Discord channel or Telegram chat whenever a tracked alert triggers during the 6-hour sweep.
+            </p>
+
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5">
+              <div>
+                <p className="text-sm font-semibold text-slate-200">Enable webhook alerts</p>
+                <p className="text-xs text-slate-400">Dispatch triggered alerts to your configured Discord / Telegram channels.</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={webhookAlertsEnabled}
+                onChange={(e) => setWebhookAlertsEnabled(e.target.checked)}
+                className="h-4 w-4 accent-cyan-400"
+              />
+            </label>
+
+            <div>
+              <label htmlFor="discord-webhook-url" className="mb-2 block text-sm font-semibold text-slate-200">
+                Discord Webhook URL
+              </label>
+              <input
+                id="discord-webhook-url"
+                type="url"
+                value={discordWebhookUrl}
+                disabled={savingWebhooks || testingWebhooks}
+                onChange={(e) => setDiscordWebhookUrl(e.target.value)}
+                placeholder="https://discord.com/api/webhooks/..."
+                className={inputClass}
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="telegram-bot-token" className="mb-2 block text-sm font-semibold text-slate-200">
+                  Telegram Bot Token
+                </label>
+                <input
+                  id="telegram-bot-token"
+                  type="password"
+                  autoComplete="off"
+                  value={telegramBotToken}
+                  disabled={savingWebhooks || testingWebhooks}
+                  onChange={(e) => setTelegramBotToken(e.target.value)}
+                  placeholder="123456:ABC-DEF..."
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="telegram-chat-id" className="mb-2 block text-sm font-semibold text-slate-200">
+                  Telegram Chat ID
+                </label>
+                <input
+                  id="telegram-chat-id"
+                  type="text"
+                  value={telegramChatId}
+                  disabled={savingWebhooks || testingWebhooks}
+                  onChange={(e) => setTelegramChatId(e.target.value)}
+                  placeholder="e.g. 987654321 or -100..."
+                  className={inputClass}
+                />
+              </div>
+            </div>
+
+            {webhookError && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/[0.06] p-3 text-sm text-red-300">{webhookError}</p>}
+            {webhookMessage && <p role="status" className="rounded-lg border border-emerald-400/20 bg-emerald-400/[0.06] p-3 text-sm text-emerald-200">{webhookMessage}</p>}
+
+            <div className="flex flex-wrap gap-3">
+              <BlindsButton type="submit" disabled={savingWebhooks || testingWebhooks} className="rounded-xl px-5 py-3 text-sm font-bold disabled:opacity-50">
+                {savingWebhooks ? "Saving…" : "Save Webhook Settings"}
+              </BlindsButton>
+              <button
+                type="button"
+                disabled={testingWebhooks || savingWebhooks || (!discordWebhookUrl.trim() && !(telegramBotToken.trim() && telegramChatId.trim()))}
+                onClick={() => void handleTestWebhooks()}
+                className="rounded-xl border border-cyan-400/35 bg-cyan-400/10 px-5 py-3 text-sm font-bold text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
+              >
+                {testingWebhooks ? "Sending…" : "Send Test Alert"}
+              </button>
             </div>
           </TiltCard>
         </>

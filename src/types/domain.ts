@@ -96,4 +96,8 @@ export interface UserProfile {
   displayName: string;
   regionCode: string;
   currency: string;
+  discordWebhookUrl?: string;
+  telegramBotToken?: string;
+  telegramChatId?: string;
+  webhookAlertsEnabled?: boolean;
 }
