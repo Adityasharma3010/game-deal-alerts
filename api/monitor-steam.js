@@ -1,10 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { sendPendingAlertEmails } from "./_lib/alert-email.ts";
-import { sendWeeklyDealDigests } from "./_lib/weekly-digest.ts";
-import { getExpectedRegionCurrency, assertRegionCurrency } from "./_lib/region-currency.ts";
+import { sendPendingAlertEmails } from "./_lib/alert-email.js";
+import { sendWeeklyDealDigests } from "./_lib/weekly-digest.js";
+import { getExpectedRegionCurrency, assertRegionCurrency } from "./_lib/region-currency.js";
 import { normalizeXboxProducts } from "./xbox-search.js";
-import { searchPlayStationGames } from "./_lib/ps-store.ts";
+import { searchPlayStationGames } from "./_lib/ps-store.js";
 
 const jsonHeaders = { "Cache-Control": "no-store" };
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);

@@ -7,9 +7,10 @@
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "strict": true,
-    "allowJs": false,
+    "allowJs": true,
+    "checkJs": false,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["api/_lib/**/*.ts"]
+  "include": ["api/_lib/**/*.js"]
 }

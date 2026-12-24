@@ -1,4 +1,4 @@
-import { getRegionCurrencyCode } from "./_lib/region-currency.ts";
+import { getRegionCurrencyCode } from "./_lib/region-currency.js";
 
 function formatMinorPrice(minorAmount, currency) {
   const value = Number(minorAmount);

@@ -1,5 +1,5 @@
-import { getRegionCurrencyCode } from "./_lib/region-currency.ts";
-import { isValidDiscordWebhookUrl, sendDiscordAlert, sendTelegramAlert } from "./_lib/alert-email.ts";
+import { getRegionCurrencyCode } from "./_lib/region-currency.js";
+import { isValidDiscordWebhookUrl, sendDiscordAlert, sendTelegramAlert } from "./_lib/alert-email.js";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
