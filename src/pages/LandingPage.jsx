@@ -29,7 +29,7 @@ const ALERT_RULES_DATA = [
     code: "RULE_01 // TARGET_LOCK",
     title: "Exact Target Price",
     titleHi: "सटीक टारगेट प्राइस",
-    badge: "STEAM + EPIC",
+    badge: "4 STOREFRONTS",
     example: "Cyberpunk 2077 Ultimate · ≤ ₹999 (IN) or ≤ $24.99 (US)",
     desc: "Arm a hard regional price ceiling. GamePulse checks native storefront currency without fake exchange conversions and dispatches immediately when crossed.",
     descHi: "अपनी क्षेत्रीय करेंसी में सटीक कीमत तय करें। कीमत नीचे आते ही तुरंत अलर्ट मिलता है।",
@@ -68,9 +68,9 @@ const ALERT_RULES_DATA = [
 
 const PIPELINE_STAGES = [
   {
-    step: "01 // TRIPLE-STORE SCAN",
-    title: "Steam + Epic + Xbox 6h Sweep",
-    desc: "Automated GitHub Actions & Vercel workers sweep active Steam packages, Epic Games offers, and Xbox Display Catalog listings every 6 hours with retry resilience.",
+    step: "01 // 4-STORE SCAN",
+    title: "Steam + Epic + Xbox + PS 6h Sweep",
+    desc: "Automated GitHub Actions & Vercel workers sweep active Steam packages, Epic Games offers, Xbox Display Catalog, and PlayStation Store listings every 6 hours with retry resilience.",
   },
   {
     step: "02 // CURRENCY GUARD",
@@ -1001,7 +1001,7 @@ export default function LandingPage({ session }) {
                     : "Open My Radar"
                   : lang === "hi"
                     ? "फ्री ट्रैकिंग शुरू करें"
-                    : "Launch Dual-Store Radar"}
+                    : "Launch 4-Store Radar"}
               </BlindsButton>
               <a
                 href="#app-tour"
@@ -1177,7 +1177,7 @@ export default function LandingPage({ session }) {
         <div className="lp-container">
           <div ref={portalRef} className="lp-portal-frame">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="lp-section-kicker">TRIPLE-STORE ARCHITECTURE // NO COMPROMISES</span>
+              <span className="lp-section-kicker">4-STORE ARCHITECTURE // NO COMPROMISES</span>
               <span className="lp-store-pill lp-store-pill--live">42+ NATIVE CURRENCIES</span>
             </div>
             <h2 className="mt-3 font-display text-2xl font-extrabold sm:text-4xl">
@@ -1185,7 +1185,7 @@ export default function LandingPage({ session }) {
             </h2>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                { tag: "01 // STEAM + EPIC + XBOX", title: "Triple-Storefront Lock", desc: "Track Steam packages, Epic offers, and Xbox Store listings in one unified watchlist." },
+                { tag: "01 // STEAM + EPIC + XBOX + PS", title: "Quad-Storefront Lock", desc: "Track Steam packages, Epic offers, Xbox Store, and PlayStation Store listings in one unified watchlist." },
                 { tag: "02 // NATIVE CURRENCY", title: "Zero Fake Conversions", desc: "INR, USD, EUR, GBP, CAD & AUD stay strictly isolated per region." },
                 { tag: "03 // EDITION GUARD", title: "No Accidental DLCs", desc: "Distinguishes Standard, Deluxe & Ultimate editions from upgrades and OSTs." },
                 { tag: "04 // 6H AUTOMATION", title: "Resend Deal Dispatches", desc: "Idempotent SQL rule checks every 6 hours with instant email delivery." },
@@ -1241,7 +1241,7 @@ export default function LandingPage({ session }) {
                 <div className="mt-5 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg)]/85 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="lp-store-pill lp-store-pill--epic">STEAM + EPIC · IN</span>
+                      <span className="lp-store-pill lp-store-pill--epic">4 STORES · IN</span>
                       <span className="lp-store-pill lp-store-pill--live">ACTIVE</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1274,10 +1274,10 @@ export default function LandingPage({ session }) {
                   </span>
                 </div>
                 <h3 className="mt-3 font-display text-2xl font-extrabold">
-                  Dual-Storefront Intelligence Hub
+                  4-Storefront Intelligence Hub
                 </h3>
                 <p className="mt-2 text-sm text-[var(--gp-muted)]">
-                  Compare Steam and Epic prices side-by-side without mixing currencies, claim weekly 100% OFF Epic Free Drops before they expire, and track regional top deals across 6+ markets.
+                  Compare Steam, Epic, Xbox & PlayStation prices side-by-side without mixing currencies, claim weekly 100% OFF Epic Free Drops before they expire, and track regional top deals across 42+ currencies.
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-[#00f0ff]/35 bg-[var(--gp-bg)]/85 p-3.5">
