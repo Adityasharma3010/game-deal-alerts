@@ -699,15 +699,25 @@ export default function PriceHistory() {
             <div className="space-y-3 lg:col-span-5">
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-muted)]">
                 <span>Price Position vs. Recorded Range</span>
-                <span className="text-[var(--gp-accent)]">
-                  {stats.positionPct === 0 ? "AT LOWEST" : `${stats.positionPct}% FROM LOW`}
+                <span className={stats.highest === stats.lowest ? "text-slate-400" : "text-[var(--gp-accent)]"}>
+                  {stats.highest === stats.lowest
+                    ? "NO CHANGE YET"
+                    : stats.positionPct === 0
+                      ? "AT LOWEST"
+                      : stats.positionPct === 100
+                        ? "AT HIGHEST"
+                        : `${stats.positionPct}% FROM LOW`}
                 </span>
               </div>
               <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--gp-bg-elevated)]">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 transition-all duration-500"
-                  style={{ width: `${Math.max(4, stats.positionPct)}%` }}
-                />
+                {stats.highest === stats.lowest ? (
+                  <div className="h-full w-full bg-white/[0.08]" />
+                ) : (
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 transition-all duration-500"
+                    style={{ width: `${Math.max(4, stats.positionPct)}%` }}
+                  />
+                )}
               </div>
               <div className="flex items-center justify-between font-mono-num text-[11px] text-[var(--gp-muted)]">
                 <span>Low: {formatMoney(stats.lowest, activeCurrency)}</span>
