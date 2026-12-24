@@ -24,6 +24,7 @@ export default function DashboardLayout() {
     "/my-games": t.sidebarMyGames,
     "/price-history": t.sidebarPriceHistory,
     "/alert-activity": t.sidebarAlertActivity,
+    "/community": lang === "hi" ? "कम्युनिटी" : "Community",
     "/settings": t.sidebarSettings,
   };
 

@@ -18,6 +18,7 @@ import Overview from "./pages/Overview";
 import MyGames from "./pages/MyGames";
 import PriceHistory from "./pages/PriceHistory";
 import AlertActivity from "./pages/AlertActivity";
+import CommunityDeals from "./pages/CommunityDeals";
 import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
 import NotFoundPage from "./pages/NotFoundPage";
@@ -53,6 +54,7 @@ function AppRoutes() {
     "/my-games",
     "/price-history",
     "/alert-activity",
+    "/community",
     "/settings",
   ];
 
@@ -97,6 +99,7 @@ function AppRoutes() {
           <Route path="my-games" element={<MyGames />} />
           <Route path="price-history" element={<PriceHistory />} />
           <Route path="alert-activity" element={<AlertActivity />} />
+          <Route path="community" element={<CommunityDeals />} />
           <Route path="settings" element={<Settings />} />
         </Route>
       </Route>
