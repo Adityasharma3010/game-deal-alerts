@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useAuth } from "./hooks/useAuth";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -13,16 +13,30 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
-import AuthScreen from "./components/AuthScreen";
-import DashboardLayout from "./layouts/DashboardLayout";
-import Overview from "./pages/Overview";
-import MyGames from "./pages/MyGames";
-import PriceHistory from "./pages/PriceHistory";
-import AlertActivity from "./pages/AlertActivity";
-import CommunityDeals from "./pages/CommunityDeals";
-import Settings from "./pages/Settings";
-import LandingPage from "./pages/LandingPage";
-import NotFoundPage from "./pages/NotFoundPage";
+
+const AuthScreen = lazy(() => import("./components/AuthScreen"));
+const DashboardLayout = lazy(() => import("./layouts/DashboardLayout"));
+const Overview = lazy(() => import("./pages/Overview"));
+const MyGames = lazy(() => import("./pages/MyGames"));
+const PriceHistory = lazy(() => import("./pages/PriceHistory"));
+const AlertActivity = lazy(() => import("./pages/AlertActivity"));
+const CommunityDeals = lazy(() => import("./pages/CommunityDeals"));
+const Settings = lazy(() => import("./pages/Settings"));
+const LandingPage = lazy(() => import("./pages/LandingPage"));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
+
+function RouteFallback() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#07090f] text-slate-100">
+      <div className="text-center">
+        <div className="mx-auto mb-4 h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-emerald-400" />
+        <p className="font-mono-num text-xs tracking-widest text-slate-400">
+          LOADING MODULE...
+        </p>
+      </div>
+    </main>
+  );
+}
 
 function ProtectedLayout({ session }: { session: Session }) {
   return <Outlet context={{ session }} />;
@@ -118,7 +132,9 @@ export default function App() {
         <GamingCursor />
         {!loaderDone && <GameLoader onComplete={() => setLoaderDone(true)} />}
         <BrowserRouter>
-          <AppRoutes />
+          <Suspense fallback={<RouteFallback />}>
+            <AppRoutes />
+          </Suspense>
         </BrowserRouter>
       </LanguageProvider>
     </ThemeProvider>
