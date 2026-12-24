@@ -21,6 +21,7 @@ import {
   deleteWishlist,
   getMyWishlists,
   getWishlistColorMeta,
+  toggleWishlistSharing,
   WISHLIST_COLORS,
 } from "../services/wishlists";
 import AddGameModal from "../components/AddGameModal";
@@ -1084,6 +1085,9 @@ export default function MyGames() {
   const [newListName, setNewListName] = useState("");
   const [newListColor, setNewListColor] = useState("cyan");
   const [listBusy, setListBusy] = useState(false);
+  const [shareListId, setShareListId] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
 
   const filteredGames = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1706,6 +1710,27 @@ export default function MyGames() {
                   </button>
                   <button
                     type="button"
+                    title={wl.is_public ? `Share settings for "${wl.name}" (Public)` : `Share "${wl.name}"`}
+                    aria-label={`Share list ${wl.name}`}
+                    onClick={() => {
+                      setShareListId((prev) => (prev === wl.id ? null : wl.id));
+                    }}
+                    className={`ml-0.5 transition ${
+                      wl.is_public
+                        ? "text-cyan-300 hover:text-cyan-200"
+                        : "text-slate-400 hover:text-cyan-300"
+                    }`}
+                  >
+                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="18" cy="5" r="3" />
+                      <circle cx="6" cy="12" r="3" />
+                      <circle cx="18" cy="19" r="3" />
+                      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
                     title={`Delete list "${wl.name}"`}
                     aria-label={`Delete list ${wl.name}`}
                     onClick={async () => {
@@ -1716,6 +1741,7 @@ export default function MyGames() {
                           prev.map((g) => (g.wishlistId === wl.id ? { ...g, wishlistId: null } : g)),
                         );
                         if (wishlistFilter === wl.id) setWishlistFilter("all");
+                        if (shareListId === wl.id) setShareListId(null);
                       } catch (err) {
                         setActionError(err instanceof Error ? err.message : "Unable to delete list.");
                       }
@@ -1798,6 +1824,112 @@ export default function MyGames() {
               </form>
             )}
           </div>
+
+          {(() => {
+            const activeShareList = wishlists.find((w) => w.id === shareListId);
+            if (!activeShareList) return null;
+            const shareUrl = activeShareList.share_token
+              ? `${window.location.origin}/wishlist/${activeShareList.share_token}`
+              : "";
+            return (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/30 bg-cyan-400/[0.06] px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono-num text-[11px] font-bold uppercase tracking-wider text-white">
+                      Share “{activeShareList.name}”
+                    </span>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 font-mono-num text-[9px] font-bold uppercase tracking-widest ${
+                        activeShareList.is_public
+                          ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-300"
+                          : "border-white/15 bg-white/5 text-slate-300"
+                      }`}
+                    >
+                      {activeShareList.is_public ? "Public Read-Only" : "Private"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Anyone with the link can view games and latest prices in this list. Your email and alert rules stay private.
+                  </p>
+                  {activeShareList.is_public && shareUrl && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <code className="max-w-full truncate rounded-lg border border-white/10 bg-[#07090f]/80 px-2.5 py-1 font-mono-num text-[11px] text-cyan-200">
+                        {shareUrl}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(shareUrl);
+                            setCopiedShareId(activeShareList.id);
+                            window.setTimeout(() => setCopiedShareId(null), 2000);
+                          } catch {
+                            setActionError("Unable to copy link to clipboard.");
+                          }
+                        }}
+                        className="rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-cyan-200 transition hover:bg-cyan-400/25"
+                      >
+                        {copiedShareId === activeShareList.id ? "Copied!" : "Copy"}
+                      </button>
+                      <a
+                        href={shareUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-slate-200 transition hover:border-cyan-400/40 hover:text-white"
+                      >
+                        Preview
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={shareBusy}
+                    onClick={async () => {
+                      setShareBusy(true);
+                      setActionError("");
+                      try {
+                        const updated = await toggleWishlistSharing(
+                          activeShareList,
+                          !activeShareList.is_public,
+                        );
+                        setWishlists((prev) =>
+                          prev.map((item) => (item.id === updated.id ? updated : item)),
+                        );
+                      } catch (err) {
+                        setActionError(
+                          err instanceof Error ? err.message : "Unable to update share settings.",
+                        );
+                      } finally {
+                        setShareBusy(false);
+                      }
+                    }}
+                    className={`rounded-xl border px-3 py-1.5 font-mono-num text-[10px] font-bold uppercase tracking-wider transition disabled:opacity-50 ${
+                      activeShareList.is_public
+                        ? "border-amber-400/40 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20"
+                        : "border-emerald-400/40 bg-emerald-400/15 text-emerald-200 hover:bg-emerald-400/25"
+                    }`}
+                  >
+                    {shareBusy
+                      ? "Saving…"
+                      : activeShareList.is_public
+                        ? "Make Private"
+                        : "Enable Public Link"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShareListId(null)}
+                    aria-label="Close share panel"
+                    className="rounded-lg border border-white/10 px-2 py-1 text-xs text-slate-400 transition hover:text-white"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {paginatedGames.length === 0 ? (
             <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/70 p-8 text-center">

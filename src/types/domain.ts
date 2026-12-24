@@ -67,6 +67,36 @@ export interface Wishlist {
   name: string;
   color: string;
   created_at: string;
+  share_token?: string | null;
+  is_public?: boolean;
+}
+
+export interface SharedWishlistStorePrice {
+  store: StoreId | string;
+  product_url: string | null;
+  currency: string;
+  price: number | null;
+  original_price: number | null;
+  discount_percent: number;
+}
+
+export interface SharedWishlistGame {
+  id: string;
+  title: string;
+  edition: string;
+  cover_image_url: string | null;
+  steam_app_id: number | null;
+  created_at: string;
+  stores: SharedWishlistStorePrice[];
+}
+
+export interface SharedWishlistPayload {
+  id: string;
+  name: string;
+  color: string;
+  owner_name: string;
+  created_at: string;
+  games: SharedWishlistGame[];
 }
 
 export interface CommunityDealRow {

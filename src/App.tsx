@@ -23,6 +23,7 @@ const AlertActivity = lazy(() => import("./pages/AlertActivity"));
 const CommunityDeals = lazy(() => import("./pages/CommunityDeals"));
 const Settings = lazy(() => import("./pages/Settings"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
+const SharedWishlist = lazy(() => import("./pages/SharedWishlist"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 function RouteFallback() {
@@ -62,6 +63,19 @@ function AppRoutes() {
   // Landing page is accessible to both guests and logged-in users!
   if (location.pathname === "/") {
     return <LandingPage session={session} />;
+  }
+
+  // Public read-only shared wishlists are accessible to everyone
+  if (location.pathname.startsWith("/wishlist/")) {
+    return (
+      <Routes>
+        <Route
+          path="/wishlist/:token"
+          element={<SharedWishlist session={session} />}
+        />
+        <Route path="*" element={<NotFoundPage session={session} />} />
+      </Routes>
+    );
   }
 
   const knownProtectedRoutes = [

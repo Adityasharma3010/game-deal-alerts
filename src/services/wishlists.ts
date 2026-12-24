@@ -1,5 +1,5 @@
 import { supabase } from "../lib/supabase";
-import type { Wishlist, WishlistColorMeta } from "../types/domain";
+import type { SharedWishlistPayload, Wishlist, WishlistColorMeta } from "../types/domain";
 
 export const WISHLIST_COLORS: WishlistColorMeta[] = [
   { id: "cyan", label: "Cyan", dot: "bg-cyan-400", ring: "border-cyan-400/50 bg-cyan-400/15 text-cyan-200" },
@@ -21,7 +21,7 @@ export async function getMyWishlists(): Promise<Wishlist[]> {
 
   const { data, error } = await supabase
     .from("wishlists")
-    .select("id, name, color, created_at")
+    .select("id, name, color, created_at, share_token, is_public")
     .eq("user_id", userData.user.id)
     .order("created_at", { ascending: true });
 
@@ -47,7 +47,7 @@ export async function createWishlist({
   const { data, error } = await supabase
     .from("wishlists")
     .insert({ user_id: userData.user.id, name: cleanName, color })
-    .select("id, name, color, created_at")
+    .select("id, name, color, created_at, share_token, is_public")
     .single();
 
   if (error) {
@@ -73,4 +73,45 @@ export async function assignGameWishlist(
     .update({ wishlist_id: wishlistId || null, updated_at: new Date().toISOString() })
     .eq("id", trackedGameId);
   if (error) throw error;
+}
+
+function generateShareToken(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+}
+
+export async function toggleWishlistSharing(
+  wishlist: Wishlist,
+  enable: boolean,
+): Promise<Wishlist> {
+  const nextToken = enable ? wishlist.share_token || generateShareToken() : wishlist.share_token || null;
+
+  const { data, error } = await supabase
+    .from("wishlists")
+    .update({
+      is_public: enable,
+      share_token: nextToken,
+    })
+    .eq("id", wishlist.id)
+    .select("id, name, color, created_at, share_token, is_public")
+    .single();
+
+  if (error) throw error;
+  return data as Wishlist;
+}
+
+export async function getSharedWishlistByToken(
+  token: string,
+): Promise<SharedWishlistPayload | null> {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken) return null;
+
+  const { data, error } = await supabase.rpc("get_shared_wishlist", {
+    p_token: cleanToken,
+  });
+
+  if (error) throw error;
+  return (data ?? null) as SharedWishlistPayload | null;
 }
