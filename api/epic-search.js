@@ -108,31 +108,37 @@ export default async function handler(req, res) {
   }
 
   try {
-    const upstream = await fetch(EPIC_GRAPHQL_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)",
-      },
-      body: JSON.stringify({
-        query: SEARCH_STORE_QUERY,
-        variables: {
-          country: cc,
-          keywords: q,
-          locale: "en-US",
-          count: 8,
+    let upstreamStatus = 0;
+    try {
+      const upstream = await fetch(EPIC_GRAPHQL_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "GamePulse/1.0 (+https://gamepulse.adityasharma.site)",
         },
-      }),
-      signal: AbortSignal.timeout(2500),
-    });
+        body: JSON.stringify({
+          query: SEARCH_STORE_QUERY,
+          variables: {
+            country: cc,
+            keywords: q,
+            locale: "en-US",
+            count: 8,
+          },
+        }),
+        signal: AbortSignal.timeout(2500),
+      });
+      upstreamStatus = upstream.status;
 
-    if (upstream.ok) {
-      const json = await upstream.json();
-      const games = normalizeEpicSearchResults(json);
-      if (games.length > 0) {
-        res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
-        return res.status(200).json({ regionCode: cc, source: "epic-graphql", games });
+      if (upstream.ok) {
+        const json = await upstream.json();
+        const games = normalizeEpicSearchResults(json);
+        if (games.length > 0) {
+          res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
+          return res.status(200).json({ regionCode: cc, source: "epic-graphql", games });
+        }
       }
+    } catch {
+      // Timeout or network error from Epic GraphQL — fall through cleanly to CheapShark + Content API.
     }
 
     // Fallback to CheapShark's public Epic Games Store (storeID=25, USD) feed + Epic Store Content API slug probe
@@ -193,7 +199,7 @@ export default async function handler(req, res) {
     ]);
 
     if (!csRes?.ok && !contentMatches.some(Boolean)) {
-      return res.status(502).json({ error: `Epic search unavailable (upstream ${upstream.status}).` });
+      return res.status(502).json({ error: `Epic search unavailable (upstream ${upstreamStatus || "timeout"}).` });
     }
     const csJson = csRes?.ok ? await csRes.json() : [];
     const qLower = q.toLowerCase();

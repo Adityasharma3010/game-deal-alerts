@@ -790,6 +790,8 @@ export default function LandingPage({ session }: { session: Session | null }) {
             trigger: tourSectionRef.current,
             start: "top 68px",
             pin: true,
+            pinSpacing: true,
+            anticipatePin: 1,
             scrub: 0.6,
             invalidateOnRefresh: true,
             end: () => `+=${Math.max(900, getScrollDistance())}`,

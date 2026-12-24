@@ -316,8 +316,9 @@
 /* Pinned Rockstar-Style Horizontal Feature Tour */
 .lp-tour-section {
   position: relative;
+  z-index: 1;
   padding: 72px 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .lp-tour-viewport {
