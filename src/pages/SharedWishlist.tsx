@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import {
@@ -52,6 +52,8 @@ export default function SharedWishlist({ session }: { session: Session | null })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [storeFilter, setStoreFilter] = useState<string>("all");
+  const [onSaleOnly, setOnSaleOnly] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -80,6 +82,71 @@ export default function SharedWishlist({ session }: { session: Session | null })
   }, [token]);
 
   const colorMeta = getWishlistColorMeta(wishlist?.color);
+
+  const availableStores = useMemo(() => {
+    if (!wishlist) return [] as string[];
+    const set = new Set<string>();
+    for (const game of wishlist.games) {
+      for (const st of game.stores) {
+        if (st.store) set.add(st.store);
+      }
+    }
+    return Array.from(set).sort();
+  }, [wishlist]);
+
+  const filteredGames = useMemo(() => {
+    if (!wishlist) return [] as SharedWishlistGame[];
+    return wishlist.games.filter((game) => {
+      const relevantStores =
+        storeFilter === "all"
+          ? game.stores
+          : game.stores.filter((st) => st.store === storeFilter);
+      if (storeFilter !== "all" && relevantStores.length === 0) return false;
+      if (onSaleOnly && !relevantStores.some((st) => Number(st.discount_percent) > 0)) {
+        return false;
+      }
+      return true;
+    });
+  }, [wishlist, storeFilter, onSaleOnly]);
+
+  const summaryStats = useMemo(() => {
+    const totalsByCurrency = new Map<string, { current: number; savings: number }>();
+    let onSaleCount = 0;
+
+    for (const game of filteredGames) {
+      const candidates = (
+        storeFilter === "all"
+          ? game.stores
+          : game.stores.filter((st) => st.store === storeFilter)
+      ).filter((st) => st.price !== null && st.price !== undefined && Number.isFinite(Number(st.price)));
+
+      if (candidates.length === 0) continue;
+
+      // Pick the lowest current price entry per game (within its currency)
+      const best = candidates.reduce((acc, cur) =>
+        Number(cur.price) < Number(acc.price) ? cur : acc,
+      );
+      const currency = (best.currency || "INR").toUpperCase();
+      const current = Number(best.price);
+      const original =
+        best.original_price !== null &&
+        best.original_price !== undefined &&
+        Number.isFinite(Number(best.original_price))
+          ? Number(best.original_price)
+          : current;
+      const savings = Math.max(0, original - current);
+      if (savings > 0 || Number(best.discount_percent) > 0) onSaleCount += 1;
+
+      const prev = totalsByCurrency.get(currency) || { current: 0, savings: 0 };
+      totalsByCurrency.set(currency, {
+        current: prev.current + current,
+        savings: prev.savings + savings,
+      });
+    }
+
+    const currencies = Array.from(totalsByCurrency.entries());
+    return { currencies, onSaleCount };
+  }, [filteredGames, storeFilter]);
 
   async function handleCopyLink() {
     try {
@@ -182,20 +249,106 @@ export default function SharedWishlist({ session }: { session: Session | null })
               <p className="mt-2 text-sm text-slate-400">
                 Curated by <span className="font-semibold text-slate-200">{wishlist.owner_name}</span> · Live multi-store prices tracked via GamePulse.
               </p>
+
+              {wishlist.games.length > 0 && (
+                <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-2xl border border-white/10 bg-[#07090f]/70 p-4">
+                    <p className="font-mono-num text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                      Best-Price Total
+                    </p>
+                    <p className="mt-1.5 font-mono-num text-xl font-extrabold text-white">
+                      {summaryStats.currencies.length === 0
+                        ? "—"
+                        : summaryStats.currencies
+                            .map(([cur, vals]) => formatPrice(vals.current, cur))
+                            .join(" + ")}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.05] p-4">
+                    <p className="font-mono-num text-[10px] font-bold uppercase tracking-widest text-emerald-300">
+                      Current Savings
+                    </p>
+                    <p className="mt-1.5 font-mono-num text-xl font-extrabold text-emerald-200">
+                      {summaryStats.currencies.every(([, vals]) => vals.savings <= 0)
+                        ? formatPrice(0, summaryStats.currencies[0]?.[0] || "INR")
+                        : summaryStats.currencies
+                            .filter(([, vals]) => vals.savings > 0)
+                            .map(([cur, vals]) => formatPrice(vals.savings, cur))
+                            .join(" + ")}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.05] p-4">
+                    <p className="font-mono-num text-[10px] font-bold uppercase tracking-widest text-cyan-300">
+                      Games On Sale
+                    </p>
+                    <p className="mt-1.5 font-mono-num text-xl font-extrabold text-cyan-100">
+                      {summaryStats.onSaleCount} / {filteredGames.length}
+                    </p>
+                  </div>
+                </div>
+              )}
             </section>
 
-            {wishlist.games.length === 0 ? (
+            {wishlist.games.length > 0 && (availableStores.length > 1 || summaryStats.onSaleCount > 0 || onSaleOnly) && (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStoreFilter("all")}
+                    className={`rounded-lg border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                      storeFilter === "all"
+                        ? "border-cyan-400/60 bg-cyan-400/15 text-cyan-200"
+                        : "border-white/10 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    All Stores ({wishlist.games.length})
+                  </button>
+                  {availableStores.map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStoreFilter(st)}
+                      className={`rounded-lg border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                        storeFilter === st
+                          ? STORE_BADGE_CLASSES[st] || "border-cyan-400/60 bg-cyan-400/15 text-cyan-200"
+                          : "border-white/10 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {STORE_LABELS[st] || st}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setOnSaleOnly((v) => !v)}
+                  className={`rounded-lg border px-3 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                    onSaleOnly
+                      ? "border-emerald-400/60 bg-emerald-400/15 text-emerald-200"
+                      : "border-white/10 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {onSaleOnly ? "On Sale Only ✓" : "On Sale Only"}
+                </button>
+              </div>
+            )}
+
+            {filteredGames.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-white/15 bg-white/[0.02] p-12 text-center">
                 <p className="text-base font-semibold text-slate-200">
-                  No games in this wishlist yet.
+                  {wishlist.games.length === 0
+                    ? "No games in this wishlist yet."
+                    : "No games match the current filter."}
                 </p>
                 <p className="mt-1 text-sm text-slate-400">
-                  Check back later once the curator adds games to this list.
+                  {wishlist.games.length === 0
+                    ? "Check back later once the curator adds games to this list."
+                    : "Try switching stores or disabling the On Sale Only filter."}
                 </p>
               </div>
             ) : (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {wishlist.games.map((game) => {
+                {filteredGames.map((game) => {
                   const cover = getGameCover(game);
                   return (
                     <article
