@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase";
+import type { UserProfile } from "../types/domain";
 
-export async function getMyProfile() {
+export async function getMyProfile(): Promise<UserProfile> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   const user = userData.user;
@@ -16,13 +17,19 @@ export async function getMyProfile() {
   return {
     id: user.id,
     email: user.email || "",
-    displayName: profile?.display_name ?? user.user_metadata?.display_name ?? "",
-    regionCode: profile?.default_region_code || "IN",
-    currency: profile?.default_currency || "INR",
+    displayName: String(profile?.display_name ?? user.user_metadata?.display_name ?? ""),
+    regionCode: String(profile?.default_region_code || "IN"),
+    currency: String(profile?.default_currency || "INR"),
   };
 }
 
-export async function updateMyProfile({ displayName, email }) {
+export async function updateMyProfile({
+  displayName,
+  email,
+}: {
+  displayName: string;
+  email: string;
+}): Promise<{ displayName: string; email: string; emailChanged: boolean }> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   const user = userData.user;
@@ -41,7 +48,9 @@ export async function updateMyProfile({ displayName, email }) {
     .eq("id", user.id);
   if (profileError) throw profileError;
 
-  const authUpdates = { data: { display_name: cleanName } };
+  const authUpdates: { data: { display_name: string }; email?: string } = {
+    data: { display_name: cleanName },
+  };
   const emailChanged = cleanEmail.toLowerCase() !== String(user.email || "").toLowerCase();
   if (emailChanged) {
     authUpdates.email = cleanEmail;
@@ -53,7 +62,13 @@ export async function updateMyProfile({ displayName, email }) {
   return { displayName: cleanName, email: cleanEmail, emailChanged };
 }
 
-export async function updateMyPassword({ newPassword, confirmPassword }) {
+export async function updateMyPassword({
+  newPassword,
+  confirmPassword,
+}: {
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<void> {
   const password = String(newPassword ?? "");
   const confirm = String(confirmPassword ?? "");
   if (password.length < 8) {

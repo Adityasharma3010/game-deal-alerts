@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase";
+import type { Wishlist, WishlistColorMeta } from "../types/domain";
 
-export const WISHLIST_COLORS = [
+export const WISHLIST_COLORS: WishlistColorMeta[] = [
   { id: "cyan", label: "Cyan", dot: "bg-cyan-400", ring: "border-cyan-400/50 bg-cyan-400/15 text-cyan-200" },
   { id: "emerald", label: "Emerald", dot: "bg-emerald-400", ring: "border-emerald-400/50 bg-emerald-400/15 text-emerald-200" },
   { id: "purple", label: "Purple", dot: "bg-purple-400", ring: "border-purple-400/50 bg-purple-400/15 text-purple-200" },
@@ -9,11 +10,11 @@ export const WISHLIST_COLORS = [
   { id: "rose", label: "Rose", dot: "bg-rose-400", ring: "border-rose-400/50 bg-rose-400/15 text-rose-200" },
 ];
 
-export function getWishlistColorMeta(colorId) {
+export function getWishlistColorMeta(colorId: string | null | undefined): WishlistColorMeta {
   return WISHLIST_COLORS.find((c) => c.id === colorId) || WISHLIST_COLORS[0];
 }
 
-export async function getMyWishlists() {
+export async function getMyWishlists(): Promise<Wishlist[]> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   if (!userData.user) return [];
@@ -25,10 +26,16 @@ export async function getMyWishlists() {
     .order("created_at", { ascending: true });
 
   if (error) throw error;
-  return data ?? [];
+  return (data ?? []) as Wishlist[];
 }
 
-export async function createWishlist({ name, color = "cyan" }) {
+export async function createWishlist({
+  name,
+  color = "cyan",
+}: {
+  name: string;
+  color?: string;
+}): Promise<Wishlist> {
   const cleanName = String(name || "").trim();
   if (!cleanName) throw new Error("Enter a list name.");
   if (cleanName.length > 40) throw new Error("List name must be 40 characters or fewer.");
@@ -49,15 +56,18 @@ export async function createWishlist({ name, color = "cyan" }) {
     }
     throw error;
   }
-  return data;
+  return data as Wishlist;
 }
 
-export async function deleteWishlist(wishlistId) {
+export async function deleteWishlist(wishlistId: string): Promise<void> {
   const { error } = await supabase.from("wishlists").delete().eq("id", wishlistId);
   if (error) throw error;
 }
 
-export async function assignGameWishlist(trackedGameId, wishlistId) {
+export async function assignGameWishlist(
+  trackedGameId: string,
+  wishlistId: string | null | undefined,
+): Promise<void> {
   const { error } = await supabase
     .from("tracked_games")
     .update({ wishlist_id: wishlistId || null, updated_at: new Date().toISOString() })

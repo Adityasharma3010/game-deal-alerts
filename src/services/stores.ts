@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import type { LegacyStoreId } from "../types/domain";
 
 export async function getMyPriceHistory(limit = 200) {
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -31,7 +32,7 @@ export async function getMyPriceHistory(limit = 200) {
   return data ?? [];
 }
 
-export async function getMyAlertActivityCount() {
+export async function getMyAlertActivityCount(): Promise<number> {
   const { count, error } = await supabase
     .from("alert_events")
     .select("id", { count: "exact", head: true });
@@ -39,7 +40,7 @@ export async function getMyAlertActivityCount() {
   return count ?? 0;
 }
 
-export function formatMoney(value, currency = "INR") {
+export function formatMoney(value: number | string | null | undefined, currency = "INR"): string {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "—";
   try {
@@ -53,7 +54,7 @@ export function formatMoney(value, currency = "INR") {
   }
 }
 
-export function formatStoreName(store) {
+export function formatStoreName(store: LegacyStoreId | string | null | undefined): string {
   if (store === "steam") return "Steam";
   if (store === "epic") return "Epic Games";
   if (store === "xbox") return "Xbox Store";
@@ -62,7 +63,7 @@ export function formatStoreName(store) {
   return store || "Unknown store";
 }
 
-export function formatShortDate(value) {
+export function formatShortDate(value: string | number | Date | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
@@ -73,7 +74,7 @@ export function formatShortDate(value) {
   }).format(date);
 }
 
-export function formatShortDateTime(value) {
+export function formatShortDateTime(value: string | number | Date | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";

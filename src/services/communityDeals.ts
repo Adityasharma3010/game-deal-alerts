@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase";
+import type { CommunityDeal, CommunityDealRow, StoreId } from "../types/domain";
 
-export async function getCommunityDeals() {
+export async function getCommunityDeals(): Promise<CommunityDeal[]> {
   const { data: userData } = await supabase.auth.getUser();
   const currentUserId = userData?.user?.id || null;
 
@@ -16,8 +17,8 @@ export async function getCommunityDeals() {
   if (dealsError) throw dealsError;
   if (votesError) throw votesError;
 
-  const countMap = new Map();
-  const votedSet = new Set();
+  const countMap = new Map<string, number>();
+  const votedSet = new Set<string>();
   for (const v of votes || []) {
     countMap.set(v.deal_id, (countMap.get(v.deal_id) || 0) + 1);
     if (currentUserId && v.user_id === currentUserId) {
@@ -25,7 +26,7 @@ export async function getCommunityDeals() {
     }
   }
 
-  return (deals || []).map((deal) => ({
+  return ((deals || []) as CommunityDealRow[]).map((deal) => ({
     ...deal,
     voteCount: countMap.get(deal.id) || 0,
     hasVoted: votedSet.has(deal.id),
@@ -42,7 +43,16 @@ export async function submitCommunityDeal({
   originalPrice = null,
   dealUrl,
   note = "",
-}) {
+}: {
+  title: string;
+  store: StoreId | "other" | string;
+  regionCode?: string;
+  currency?: string;
+  price: number | string;
+  originalPrice?: number | string | null;
+  dealUrl: string;
+  note?: string;
+}): Promise<CommunityDeal> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   if (!userData.user) throw new Error("You must be signed in to post a deal.");
@@ -84,10 +94,10 @@ export async function submitCommunityDeal({
     .single();
 
   if (error) throw error;
-  return { ...data, voteCount: 0, hasVoted: false, isOwner: true };
+  return { ...(data as CommunityDealRow), voteCount: 0, hasVoted: false, isOwner: true };
 }
 
-export async function toggleCommunityDealVote(dealId, currentlyVoted) {
+export async function toggleCommunityDealVote(dealId: string, currentlyVoted: boolean): Promise<void> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   if (!userData.user) throw new Error("You must be signed in to vote.");
@@ -107,7 +117,7 @@ export async function toggleCommunityDealVote(dealId, currentlyVoted) {
   }
 }
 
-export async function deleteCommunityDeal(dealId) {
+export async function deleteCommunityDeal(dealId: string): Promise<void> {
   const { error } = await supabase.from("community_deals").delete().eq("id", dealId);
   if (error) throw error;
 }

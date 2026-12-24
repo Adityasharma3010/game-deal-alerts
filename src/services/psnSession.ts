@@ -5,7 +5,7 @@
 const SESSION_KEY = "gp_psn_npsso_session";
 const PS_PLUS_KEY = "gp_psn_plus_pref";
 
-export function getPsnSessionToken() {
+export function getPsnSessionToken(): string {
   try {
     return window.sessionStorage.getItem(SESSION_KEY) || "";
   } catch {
@@ -13,7 +13,7 @@ export function getPsnSessionToken() {
   }
 }
 
-export function setPsnSessionToken(token) {
+export function setPsnSessionToken(token: string): void {
   const clean = String(token || "").trim();
   try {
     if (!clean) {
@@ -26,7 +26,7 @@ export function setPsnSessionToken(token) {
   }
 }
 
-export function clearPsnSessionToken() {
+export function clearPsnSessionToken(): void {
   try {
     window.sessionStorage.removeItem(SESSION_KEY);
   } catch {
@@ -34,11 +34,11 @@ export function clearPsnSessionToken() {
   }
 }
 
-export function hasPsnSessionToken() {
+export function hasPsnSessionToken(): boolean {
   return getPsnSessionToken().length >= 32;
 }
 
-export function getPsPlusPreference() {
+export function getPsPlusPreference(): boolean {
   try {
     return window.localStorage.getItem(PS_PLUS_KEY) === "1";
   } catch {
@@ -46,7 +46,7 @@ export function getPsPlusPreference() {
   }
 }
 
-export function setPsPlusPreference(enabled) {
+export function setPsPlusPreference(enabled: boolean): void {
   try {
     window.localStorage.setItem(PS_PLUS_KEY, enabled ? "1" : "0");
   } catch {
@@ -54,12 +54,12 @@ export function setPsPlusPreference(enabled) {
   }
 }
 
-export function getPsnRequestHeaders() {
+export function getPsnRequestHeaders(): Record<string, string> {
   const token = getPsnSessionToken();
   return token ? { "x-psn-npsso": token } : {};
 }
 
-export async function verifyPsnSessionToken(token) {
+export async function verifyPsnSessionToken(token: string): Promise<boolean> {
   const clean = String(token || "").trim();
   if (!/^[A-Za-z0-9]{32,128}$/.test(clean)) {
     throw new Error("Invalid npsso format. Paste the 64-character token value from Sony's ssocookie page.");
@@ -71,7 +71,7 @@ export async function verifyPsnSessionToken(token) {
       "x-psn-npsso": clean,
     },
   });
-  const payload = await res.json().catch(() => ({}));
+  const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
   if (!res.ok || !payload?.ok) {
     throw new Error(payload?.error || "Could not verify PSN session token.");
   }

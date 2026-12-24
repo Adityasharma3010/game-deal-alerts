@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import type { AlertType } from "../types/domain";
 
 export async function getMyAlertEvents(limit = 100) {
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -33,7 +34,7 @@ export async function getMyAlertEvents(limit = 100) {
   return data ?? [];
 }
 
-export function describeAlertType(type) {
+export function describeAlertType(type: AlertType | string): string {
   if (type === "target_price") return "Target price reached";
   if (type === "minimum_discount") return "Discount threshold reached";
   if (type === "smaller_deal") return "Smaller deal early ping";

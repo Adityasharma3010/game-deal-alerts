@@ -1,6 +1,14 @@
 import { supabase } from "../lib/supabase";
+import type { RegionInfo } from "../types/domain";
 
-export const SUPPORTED_REGIONS = [
+const EURO_REGION_CODES = [
+  "AT", "BE", "BG", "CY", "DE", "ES", "FI", "FR", "GR", "HR",
+  "IE", "IT", "LU", "NL", "PT", "SK", "SI", "EE", "LV", "LT", "MT",
+] as const;
+
+const regionDisplayNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+export const SUPPORTED_REGIONS: RegionInfo[] = [
   { code: "IN", name: "India", currency: "INR" },
   { code: "US", name: "United States", currency: "USD" },
   { code: "GB", name: "United Kingdom", currency: "GBP" },
@@ -41,14 +49,18 @@ export const SUPPORTED_REGIONS = [
   { code: "HU", name: "Hungary", currency: "HUF" },
   { code: "AE", name: "United Arab Emirates", currency: "AED" },
   { code: "SA", name: "Saudi Arabia", currency: "SAR" },
-  ...["AT", "BE", "BG", "CY", "DE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LU", "NL", "PT", "SK", "SI", "EE", "LV", "LT", "MT"].map((code) => ({ code, name: new Intl.DisplayNames(["en"], { type: "region" }).of(code), currency: "EUR" })),
+  ...EURO_REGION_CODES.map((code) => ({
+    code,
+    name: regionDisplayNames.of(code) || code,
+    currency: "EUR",
+  })),
 ];
 
-export function getRegion(code) {
+export function getRegion(code: string | null | undefined): RegionInfo | null {
   return SUPPORTED_REGIONS.find((region) => region.code === String(code || "").toUpperCase()) || null;
 }
 
-export async function getMyRegionalPreference() {
+export async function getMyRegionalPreference(): Promise<{ regionCode: string; currency: string }> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
   if (!userData.user) throw new Error("You must be signed in to view regional settings.");
@@ -59,11 +71,11 @@ export async function getMyRegionalPreference() {
     .eq("id", userData.user.id)
     .maybeSingle();
   if (error) throw error;
-  const region = getRegion(data?.default_region_code || "IN") || getRegion("IN");
+  const region = getRegion(data?.default_region_code || "IN") || getRegion("IN")!;
   return { regionCode: region.code, currency: region.currency };
 }
 
-export async function saveMyRegionalPreference(regionCode) {
+export async function saveMyRegionalPreference(regionCode: string): Promise<RegionInfo> {
   const region = getRegion(regionCode);
   if (!region) throw new Error("Choose a supported country or region.");
   const { data: userData, error: userError } = await supabase.auth.getUser();

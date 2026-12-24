@@ -1,8 +1,75 @@
 import { supabase } from "../lib/supabase";
+import type {
+  AlertRuleInput,
+  AlertType,
+  LegacyStoreId,
+  RulesByStore,
+  StoreId,
+  TrackedAlertRule,
+  TrackedGame,
+} from "../types/domain";
 import { getPsnRequestHeaders, getPsPlusPreference } from "./psnSession";
 import { getRegion } from "./regions";
 
-export async function searchSteamGames(query) {
+interface SaveStoreGameInput {
+  title: string;
+  coverImageUrl?: string | null;
+  edition?: string;
+  regionCode?: string;
+  currency?: string;
+  alerts: AlertRuleInput[];
+}
+
+interface RawStoreProduct {
+  store: string;
+  product_url: string | null;
+  edition: string | null;
+  region_code: string | null;
+}
+
+interface RawAlertRule {
+  id: string;
+  store: LegacyStoreId;
+  alert_type: AlertType;
+  target_price: number | null;
+  minimum_discount: number | null;
+  currency: string | null;
+  is_enabled: boolean;
+  notify_on_first_listing: boolean;
+}
+
+interface RawTrackedGame {
+  id: string;
+  user_id: string;
+  game_id: string;
+  edition: string;
+  steam_package_id: number | null;
+  gmg_region_code: string | null;
+  wishlist_id: string | null;
+  created_at: string;
+  updated_at: string | null;
+  game: {
+    id: string;
+    title: string | null;
+    cover_image_url: string | null;
+    steam_app_id: number | null;
+    store_products?: RawStoreProduct[] | null;
+  } | null;
+  alert_rules?: RawAlertRule[] | null;
+}
+
+function mapAlertsForRpc(alerts: AlertRuleInput[]) {
+  return alerts.map((alert) => ({
+    type: alert.type,
+    target_price: alert.type === "target_price" ? Number(alert.targetPrice) : null,
+    minimum_discount:
+      alert.type === "minimum_discount" || alert.type === "smaller_deal"
+        ? Number(alert.minimumDiscount)
+        : null,
+  }));
+}
+
+export async function searchSteamGames(query: string) {
   const response = await fetch(
     `/api/steam-search?q=${encodeURIComponent(query.trim())}`,
   );
@@ -16,7 +83,7 @@ export async function searchSteamGames(query) {
   return payload.games ?? [];
 }
 
-export async function searchEpicGames(query, regionCode = "IN") {
+export async function searchEpicGames(query: string, regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const response = await fetch(
     `/api/epic-search?q=${encodeURIComponent(query.trim())}&cc=${encodeURIComponent(cc)}`,
@@ -35,8 +102,14 @@ export async function searchEpicGames(query, regionCode = "IN") {
 }
 
 export async function saveEpicTrackedGame({
-  title, coverImageUrl, edition, epicProductUrl, regionCode = "US", currency = "USD", alerts,
-}) {
+  title,
+  coverImageUrl,
+  edition,
+  epicProductUrl,
+  regionCode = "US",
+  currency = "USD",
+  alerts,
+}: SaveStoreGameInput & { epicProductUrl: string }) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
@@ -48,20 +121,13 @@ export async function saveEpicTrackedGame({
     p_epic_product_url: epicProductUrl,
     p_region_code: String(regionCode || "US").toUpperCase(),
     p_currency: String(currency || "USD").toUpperCase(),
-    p_alerts: alerts.map((alert) => ({
-      type: alert.type,
-      target_price: alert.type === "target_price" ? Number(alert.targetPrice) : null,
-      minimum_discount:
-        alert.type === "minimum_discount" || alert.type === "smaller_deal"
-          ? Number(alert.minimumDiscount)
-          : null,
-    })),
+    p_alerts: mapAlertsForRpc(alerts),
   });
   if (error) throw error;
   return data;
 }
 
-export async function searchXboxGames(query, regionCode = "IN") {
+export async function searchXboxGames(query: string, regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const response = await fetch(
     `/api/xbox-search?q=${encodeURIComponent(query.trim())}&cc=${encodeURIComponent(cc)}`,
@@ -80,8 +146,14 @@ export async function searchXboxGames(query, regionCode = "IN") {
 }
 
 export async function saveXboxTrackedGame({
-  title, coverImageUrl, edition, xboxProductUrl, regionCode = "IN", currency = "INR", alerts,
-}) {
+  title,
+  coverImageUrl,
+  edition,
+  xboxProductUrl,
+  regionCode = "IN",
+  currency = "INR",
+  alerts,
+}: SaveStoreGameInput & { xboxProductUrl: string }) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
@@ -93,20 +165,13 @@ export async function saveXboxTrackedGame({
     p_xbox_product_url: xboxProductUrl,
     p_region_code: String(regionCode || "IN").toUpperCase(),
     p_currency: String(currency || "INR").toUpperCase(),
-    p_alerts: alerts.map((alert) => ({
-      type: alert.type,
-      target_price: alert.type === "target_price" ? Number(alert.targetPrice) : null,
-      minimum_discount:
-        alert.type === "minimum_discount" || alert.type === "smaller_deal"
-          ? Number(alert.minimumDiscount)
-          : null,
-    })),
+    p_alerts: mapAlertsForRpc(alerts),
   });
   if (error) throw error;
   return data;
 }
 
-export async function searchPlayStationGames(query, regionCode = "IN") {
+export async function searchPlayStationGames(query: string, regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const psPlus = getPsPlusPreference() ? "&psPlus=1" : "";
   const response = await fetch(
@@ -128,8 +193,14 @@ export async function searchPlayStationGames(query, regionCode = "IN") {
 }
 
 export async function savePlayStationTrackedGame({
-  title, coverImageUrl, edition, psProductUrl, regionCode = "IN", currency = "INR", alerts,
-}) {
+  title,
+  coverImageUrl,
+  edition,
+  psProductUrl,
+  regionCode = "IN",
+  currency = "INR",
+  alerts,
+}: SaveStoreGameInput & { psProductUrl: string }) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
@@ -141,20 +212,13 @@ export async function savePlayStationTrackedGame({
     p_ps_product_url: psProductUrl,
     p_region_code: String(regionCode || "IN").toUpperCase(),
     p_currency: String(currency || "INR").toUpperCase(),
-    p_alerts: alerts.map((alert) => ({
-      type: alert.type,
-      target_price: alert.type === "target_price" ? Number(alert.targetPrice) : null,
-      minimum_discount:
-        alert.type === "minimum_discount" || alert.type === "smaller_deal"
-          ? Number(alert.minimumDiscount)
-          : null,
-    })),
+    p_alerts: mapAlertsForRpc(alerts),
   });
   if (error) throw error;
   return data;
 }
 
-export async function getSteamGameDetails(steamAppId, regionCode = "IN") {
+export async function getSteamGameDetails(steamAppId: number | string, regionCode = "IN") {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const response = await fetch(
     `/api/steam-details?appid=${encodeURIComponent(steamAppId)}&cc=${encodeURIComponent(cc)}`,
@@ -170,14 +234,37 @@ export async function getSteamGameDetails(steamAppId, regionCode = "IN") {
 }
 
 export async function saveTrackedGame({
-  steamAppId, title, coverImageUrl, edition, steamPackageId, alerts,
-  alertType, targetPrice, minimumDiscount, regionCode = "IN",
+  steamAppId,
+  title,
+  coverImageUrl,
+  edition,
+  steamPackageId,
+  alerts,
+  alertType,
+  targetPrice,
+  minimumDiscount,
+  regionCode = "IN",
+}: {
+  steamAppId: number | string;
+  title: string;
+  coverImageUrl?: string | null;
+  edition?: string;
+  steamPackageId?: number | string | null;
+  alerts?: AlertRuleInput[];
+  alertType?: AlertType;
+  targetPrice?: number | string | null;
+  minimumDiscount?: number | string | null;
+  regionCode?: string;
 }) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   if (!sessionData.session) throw new Error("Your session has expired. Please sign in again.");
 
-  const normalizedAlerts = alerts?.length ? alerts : [{ type: alertType, targetPrice, minimumDiscount }];
+  const normalizedAlerts: AlertRuleInput[] = alerts?.length
+    ? alerts
+    : alertType
+      ? [{ type: alertType, targetPrice, minimumDiscount }]
+      : [];
   const hasPackage = steamPackageId !== null && steamPackageId !== undefined && steamPackageId !== "";
   if (hasPackage && !(Number(steamPackageId) > 0)) {
     throw new Error("Steam has not provided a valid package ID for this edition.");
@@ -205,7 +292,11 @@ export async function saveTrackedGame({
   return data;
 }
 
-export async function updateTrackedGameRules(trackedGameId, rulesByStore, epicProductUrl = null) {
+export async function updateTrackedGameRules(
+  trackedGameId: string,
+  rulesByStore: RulesByStore,
+  epicProductUrl: string | null = null,
+): Promise<void> {
   const [{ data: existing, error: readError }, { data: trackedGame, error: gameReadError }] = await Promise.all([
     supabase.from("alert_rules").select("id, alert_type, store").eq("tracked_game_id", trackedGameId),
     supabase.from("tracked_games").select("gmg_region_code").eq("id", trackedGameId).single(),
@@ -216,7 +307,7 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore, epicPr
   const steamCurrency = getRegion(trackedGame.gmg_region_code)?.currency;
   if (!steamCurrency) throw new Error("This game's region has no configured currency. Update its region before editing price alerts.");
 
-  const stores = ["steam", "epic", "xbox", "ps"];
+  const stores: StoreId[] = ["steam", "epic", "xbox", "ps"];
 
   if (Array.isArray(rulesByStore?.epic) && rulesByStore.epic.length > 0) {
     const { error: epicEnsureErr } = await supabase.rpc("ensure_epic_store_product", {
@@ -248,7 +339,7 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore, epicPr
   }
 
   for (const store of stores) {
-    const desiredRules = Array.isArray(rulesByStore?.[store]) ? rulesByStore[store] : [];
+    const desiredRules = Array.isArray(rulesByStore?.[store]) ? rulesByStore[store]! : [];
     const existingForStore = (existing ?? []).filter((rule) => rule.store === store || rule.store === "both");
     const desiredTypes = new Set(desiredRules.map((rule) => rule.type));
     const storeCurrency = store === "epic" ? "USD" : steamCurrency;
@@ -284,12 +375,12 @@ export async function updateTrackedGameRules(trackedGameId, rulesByStore, epicPr
   }
 }
 
-export async function removeTrackedGame(trackedGameId) {
+export async function removeTrackedGame(trackedGameId: string): Promise<void> {
   const { error } = await supabase.from("tracked_games").delete().eq("id", trackedGameId);
   if (error) throw error;
 }
 
-export async function setTrackedGamePaused(trackedGameId, paused) {
+export async function setTrackedGamePaused(trackedGameId: string, paused: boolean): Promise<void> {
   const { error } = await supabase
     .from("alert_rules")
     .update({ is_enabled: !paused })
@@ -297,7 +388,7 @@ export async function setTrackedGamePaused(trackedGameId, paused) {
   if (error) throw error;
 }
 
-export async function getMyTrackedGames() {
+export async function getMyTrackedGames(): Promise<TrackedGame[]> {
   const {
     data: { user },
     error: userError,
@@ -352,13 +443,13 @@ export async function getMyTrackedGames() {
 
   if (error) throw error;
 
-  return (data ?? []).map((trackedGame) => {
+  return ((data ?? []) as unknown as RawTrackedGame[]).map((trackedGame) => {
     const products = Array.isArray(trackedGame.game?.store_products)
       ? trackedGame.game.store_products
       : [];
     const region = String(trackedGame.gmg_region_code || "IN").toUpperCase();
     const editionLower = String(trackedGame.edition || "").toLowerCase();
-    const findUrl = (store) => {
+    const findUrl = (store: StoreId): string => {
       const exact = products.find(
         (p) =>
           p.store === store &&
@@ -366,7 +457,7 @@ export async function getMyTrackedGames() {
           String(p.edition || "").toLowerCase() === editionLower &&
           p.product_url,
       );
-      if (exact) return exact.product_url;
+      if (exact?.product_url) return exact.product_url;
       const sameRegion = products.find(
         (p) => p.store === store && String(p.region_code || "").toUpperCase() === region && p.product_url,
       );
@@ -404,7 +495,7 @@ export async function getMyTrackedGames() {
   });
 }
 
-export function formatStores(rules = []) {
+export function formatStores(rules: TrackedAlertRule[] = []): string {
   const stores = [
     ...new Set(
       rules
@@ -422,8 +513,8 @@ export function formatStores(rules = []) {
   return stores.length ? stores.join(" + ") : "Steam";
 }
 
-export function formatAlertThreshold(rules = []) {
-  const byType = new Map();
+export function formatAlertThreshold(rules: TrackedAlertRule[] = []): string {
+  const byType = new Map<AlertType, TrackedAlertRule>();
   for (const rule of rules) {
     if (!rule.enabled) continue;
     const existing = byType.get(rule.type);
@@ -462,7 +553,7 @@ export function formatAlertThreshold(rules = []) {
   ].join(", ");
 }
 
-export function formatAlertStatus(rules = []) {
+export function formatAlertStatus(rules: TrackedAlertRule[] = []): string {
   if (!rules.length) return "No alerts configured";
 
   const activeCount = rules.filter((rule) => rule.enabled).length;
