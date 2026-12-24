@@ -1786,29 +1786,31 @@ export default function LandingPage({ session }) {
                         href={game.storeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="lp-marquee-card border border-emerald-400/30 hover:border-emerald-300"
+                        className="lp-marquee-card lp-marquee-card--xbox"
                       >
                         {game.coverImageUrl ? (
                           <img
                             src={game.coverImageUrl}
                             alt={game.title}
                             loading="lazy"
-                            className="h-14 w-20 shrink-0 rounded-xl object-cover"
+                            className="lp-marquee-card__img"
                           />
                         ) : (
-                          <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl border border-emerald-400/25 bg-emerald-400/10 font-mono-num text-[10px] font-extrabold text-emerald-300">
-                            GAME PASS
+                          <div className="lp-marquee-card__fallback" aria-hidden="true">
+                            {game.title.slice(0, 2).toUpperCase()}
                           </div>
                         )}
-                        <div className="min-w-0 flex-1">
-                          <span className="font-mono-num text-[10px] font-extrabold text-emerald-400">
-                            {game.dateLabel ? game.dateLabel.toUpperCase() : "NEW"}
-                          </span>
-                          <p className="mt-0.5 truncate font-display text-sm font-bold">
+                        <div className="lp-marquee-card__vignette" aria-hidden="true" />
+                        <span className="lp-marquee-card__badge">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          {game.dateLabel ? game.dateLabel.toUpperCase() : "NEW"}
+                        </span>
+                        <div className="lp-marquee-card__content">
+                          <p className="truncate font-display text-sm font-extrabold text-white">
                             {game.title}
                           </p>
-                          <p className="truncate text-[11px] text-[var(--gp-muted)]">
-                            {game.platforms || "Xbox Store ↗"}
+                          <p className="mt-0.5 truncate font-mono-num text-[10px] text-slate-300/85">
+                            {game.platforms || "Xbox Game Pass ↗"}
                           </p>
                         </div>
                       </a>
@@ -1847,28 +1849,30 @@ export default function LandingPage({ session }) {
                         href={game.storeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="lp-marquee-card border border-amber-400/30 hover:border-amber-300"
+                        className="lp-marquee-card lp-marquee-card--leaving"
                       >
                         {game.coverImageUrl ? (
                           <img
                             src={game.coverImageUrl}
                             alt={game.title}
                             loading="lazy"
-                            className="h-14 w-20 shrink-0 rounded-xl object-cover"
+                            className="lp-marquee-card__img"
                           />
                         ) : (
-                          <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl border border-amber-400/25 bg-amber-400/10 font-mono-num text-[10px] font-extrabold text-amber-300">
-                            LEAVING
+                          <div className="lp-marquee-card__fallback" aria-hidden="true">
+                            {game.title.slice(0, 2).toUpperCase()}
                           </div>
                         )}
-                        <div className="min-w-0 flex-1">
-                          <span className="font-mono-num text-[10px] font-extrabold text-amber-300">
-                            {game.leaveDate ? `LEAVING ${game.leaveDate.toUpperCase()}` : "LEAVING SOON"}
-                          </span>
-                          <p className="mt-0.5 truncate font-display text-sm font-bold">
+                        <div className="lp-marquee-card__vignette" aria-hidden="true" />
+                        <span className="lp-marquee-card__badge">
+                          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                          {game.leaveDate ? `LEAVING ${game.leaveDate.toUpperCase()}` : "LEAVING SOON"}
+                        </span>
+                        <div className="lp-marquee-card__content">
+                          <p className="truncate font-display text-sm font-extrabold text-white">
                             {game.title}
                           </p>
-                          <p className="truncate text-[11px] text-[var(--gp-muted)]">
+                          <p className="mt-0.5 truncate font-mono-num text-[10px] text-slate-300/85">
                             {game.platforms || "Save before it leaves ↗"}
                           </p>
                         </div>
@@ -2037,28 +2041,30 @@ export default function LandingPage({ session }) {
                         href={game.storeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="lp-marquee-card border border-indigo-400/30 hover:border-indigo-300"
+                        className="lp-marquee-card lp-marquee-card--ps"
                       >
                         {game.coverImageUrl ? (
                           <img
                             src={game.coverImageUrl}
                             alt={game.title}
                             loading="lazy"
-                            className="h-14 w-20 shrink-0 rounded-xl object-cover"
+                            className="lp-marquee-card__img"
                           />
                         ) : (
-                          <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-400/10 font-mono-num text-[10px] font-extrabold text-indigo-300">
-                            PS PLUS
+                          <div className="lp-marquee-card__fallback" aria-hidden="true">
+                            {game.title.slice(0, 2).toUpperCase()}
                           </div>
                         )}
-                        <div className="min-w-0 flex-1">
-                          <span className="font-mono-num text-[10px] font-extrabold text-indigo-300">
-                            {game.tier?.toUpperCase() || "EXTRA / PREMIUM"}
-                          </span>
-                          <p className="mt-0.5 truncate font-display text-sm font-bold">
+                        <div className="lp-marquee-card__vignette" aria-hidden="true" />
+                        <span className="lp-marquee-card__badge">
+                          <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                          {game.tier?.toUpperCase() || "EXTRA / PREMIUM"}
+                        </span>
+                        <div className="lp-marquee-card__content">
+                          <p className="truncate font-display text-sm font-extrabold text-white">
                             {game.title}
                           </p>
-                          <p className="truncate text-[11px] text-[var(--gp-muted)]">
+                          <p className="mt-0.5 truncate font-mono-num text-[10px] text-slate-300/85">
                             {game.platforms || "PlayStation Store ↗"}
                           </p>
                         </div>
