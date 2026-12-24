@@ -100,4 +100,6 @@ export interface UserProfile {
   telegramBotToken?: string;
   telegramChatId?: string;
   webhookAlertsEnabled?: boolean;
+  weeklyDigestEnabled?: boolean;
+  lastDigestSentAt?: string | null;
 }

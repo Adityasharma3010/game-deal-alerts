@@ -10,7 +10,7 @@ export async function getMyProfile(): Promise<UserProfile> {
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(
-      "display_name, default_region_code, default_currency, discord_webhook_url, telegram_bot_token, telegram_chat_id, webhook_alerts_enabled",
+      "display_name, default_region_code, default_currency, discord_webhook_url, telegram_bot_token, telegram_chat_id, webhook_alerts_enabled, weekly_digest_enabled, last_digest_sent_at",
     )
     .eq("id", user.id)
     .maybeSingle();
@@ -26,6 +26,8 @@ export async function getMyProfile(): Promise<UserProfile> {
     telegramBotToken: String(profile?.telegram_bot_token || ""),
     telegramChatId: String(profile?.telegram_chat_id || ""),
     webhookAlertsEnabled: Boolean(profile?.webhook_alerts_enabled),
+    weeklyDigestEnabled: Boolean(profile?.weekly_digest_enabled),
+    lastDigestSentAt: profile?.last_digest_sent_at ? String(profile.last_digest_sent_at) : null,
   };
 }
 
@@ -159,4 +161,20 @@ export async function sendTestWebhook({
     throw new Error(payload.error || "Test webhook failed.");
   }
   return { sent: payload.sent || [], errors: payload.errors || [] };
+}
+
+export async function updateMyDigestPreference(enabled: boolean): Promise<void> {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  const user = userData.user;
+  if (!user) throw new Error("You must be signed in to update digest settings.");
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      weekly_digest_enabled: enabled,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", user.id);
+  if (error) throw error;
 }

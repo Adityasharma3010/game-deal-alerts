@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { sendPendingAlertEmails } from "./_lib/alert-email.ts";
+import { sendWeeklyDealDigests } from "./_lib/weekly-digest.ts";
 import { getExpectedRegionCurrency, assertRegionCurrency } from "./_lib/region-currency.ts";
 import { normalizeXboxProducts } from "./xbox-search.js";
 import { searchPlayStationGames } from "./_lib/ps-store.ts";
@@ -486,8 +487,18 @@ export default async function handler(req, res) {
   });
 
   try {
+    if (req.query?.digest === "1") {
+      const digest = await sendWeeklyDealDigests(supabase, { force: true });
+      return res.status(200).json({ ok: true, digest });
+    }
     const { status, body } = await runSteamMonitor(supabase);
-    return res.status(status).json(body);
+    let digest = null;
+    if (new Date().getUTCDay() === 0) {
+      digest = await sendWeeklyDealDigests(supabase).catch((err) => ({
+        error: err instanceof Error ? err.message : "Weekly digest failed.",
+      }));
+    }
+    return res.status(status).json(digest ? { ...body, digest } : body);
   } catch (error) {
     console.error("Steam monitor failed:", error);
     return res.status(500).json({ error: "Steam monitoring failed. Check server logs for details." });

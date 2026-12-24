@@ -3,6 +3,7 @@ import { saveMyRegionalPreference, SUPPORTED_REGIONS } from "../services/regions
 import {
   getMyProfile,
   sendTestWebhook,
+  updateMyDigestPreference,
   updateMyPassword,
   updateMyProfile,
   updateMyWebhookSettings,
@@ -58,6 +59,12 @@ export default function Settings() {
   const [webhookMessage, setWebhookMessage] = useState("");
   const [webhookError, setWebhookError] = useState("");
 
+  const [weeklyDigestEnabled, setWeeklyDigestEnabled] = useState(false);
+  const [lastDigestSentAt, setLastDigestSentAt] = useState<string | null>(null);
+  const [savingDigest, setSavingDigest] = useState(false);
+  const [digestMessage, setDigestMessage] = useState("");
+  const [digestError, setDigestError] = useState("");
+
   useEffect(() => {
     let active = true;
     getMyProfile()
@@ -70,6 +77,8 @@ export default function Settings() {
         setTelegramBotToken(profile.telegramBotToken || "");
         setTelegramChatId(profile.telegramChatId || "");
         setWebhookAlertsEnabled(Boolean(profile.webhookAlertsEnabled));
+        setWeeklyDigestEnabled(Boolean(profile.weeklyDigestEnabled));
+        setLastDigestSentAt(profile.lastDigestSentAt || null);
       })
       .catch((err: unknown) => {
         if (active) setProfileError(err instanceof Error ? err.message : "Unable to load account settings.");
@@ -188,6 +197,22 @@ export default function Settings() {
       setWebhookError(err instanceof Error ? err.message : "Unable to save webhook settings.");
     } finally {
       setSavingWebhooks(false);
+    }
+  }
+
+  async function handleToggleDigest() {
+    const next = !weeklyDigestEnabled;
+    setSavingDigest(true);
+    setDigestError("");
+    setDigestMessage("");
+    try {
+      await updateMyDigestPreference(next);
+      setWeeklyDigestEnabled(next);
+      setDigestMessage(next ? "Weekly Deal Digest email enabled." : "Weekly Deal Digest email paused.");
+    } catch (err) {
+      setDigestError(err instanceof Error ? err.message : "Unable to update digest setting.");
+    } finally {
+      setSavingDigest(false);
     }
   }
 
@@ -529,6 +554,53 @@ export default function Settings() {
                 {testingWebhooks ? "Sending…" : "Send Test Alert"}
               </button>
             </div>
+          </TiltCard>
+
+          <TiltCard maxTilt={3} className="max-w-2xl space-y-4 rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.03] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+                  Sunday Summary · Resend Email
+                </p>
+                <h2 className="font-display mt-1 text-lg font-semibold text-white">
+                  Weekly Deal Digest
+                </h2>
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider ${
+                  weeklyDigestEnabled
+                    ? "border-emerald-400/35 bg-emerald-400/10 text-emerald-300"
+                    : "border-white/15 bg-white/[0.04] text-slate-300"
+                }`}
+              >
+                {weeklyDigestEnabled ? "Subscribed" : "Off"}
+              </span>
+            </div>
+
+            <p className="text-xs leading-5 text-slate-400">
+              Get a single Sunday email recapping up to 15 of your best triggered deals from the past 7 days across Steam, Epic, Xbox, and PlayStation.
+            </p>
+
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5">
+              <div>
+                <p className="text-sm font-semibold text-slate-200">Send weekly deal digest email</p>
+                <p className="text-xs text-slate-400">
+                  {lastDigestSentAt
+                    ? `Last sent: ${new Date(lastDigestSentAt).toLocaleDateString()}`
+                    : "Automatically dispatched once per week on Sundays."}
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={weeklyDigestEnabled}
+                disabled={savingDigest}
+                onChange={() => void handleToggleDigest()}
+                className="h-4 w-4 accent-emerald-400"
+              />
+            </label>
+
+            {digestError && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/[0.06] p-3 text-sm text-red-300">{digestError}</p>}
+            {digestMessage && <p role="status" className="rounded-lg border border-emerald-400/20 bg-emerald-400/[0.06] p-3 text-sm text-emerald-200">{digestMessage}</p>}
           </TiltCard>
         </>
       )}
