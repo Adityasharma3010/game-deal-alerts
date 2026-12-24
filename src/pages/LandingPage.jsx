@@ -189,7 +189,7 @@ export default function LandingPage({ session }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         const code = String(data?.regionCode || "").toUpperCase();
-        if (!code || !HERO_REGIONS.includes(code) || userSelectedRegionRef.current) return;
+        if (!code || !getRegion(code) || userSelectedRegionRef.current) return;
         setDetectedRegion(code);
         setRegion(code);
       })
@@ -216,7 +216,20 @@ export default function LandingPage({ session }) {
   const [compareInput, setCompareInput] = useState("Cyberpunk 2077");
   const [compareData, setCompareData] = useState({ steam: [], epic: [], xbox: [], ps: [], loading: true });
 
-  const regionInfo = useMemo(() => getRegion(region), [region]);
+  const regionInfo = useMemo(() => getRegion(region) || getRegion("IN"), [region]);
+
+  const heroRegionPills = useMemo(() => {
+    if (HERO_REGIONS.includes(region)) return HERO_REGIONS;
+    return [region, ...HERO_REGIONS.filter((code) => code !== "IN")];
+  }, [region]);
+
+  const feedRegionPills = useMemo(() => {
+    const base = SUPPORTED_REGIONS.slice(0, 4);
+    if (base.some((r) => r.code === region)) return base;
+    const active = getRegion(region);
+    if (!active) return base;
+    return [active, ...base.filter((r) => r.code !== "IN")];
+  }, [region]);
 
   // Lenis Smooth Scroll synced directly to GSAP ticker + ScrollTrigger
   useEffect(() => {
@@ -1007,7 +1020,7 @@ export default function LandingPage({ session }) {
                 ))}
               </div>
               <div className="flex items-center gap-1.5">
-                {HERO_REGIONS.map((cc) => (
+                {heroRegionPills.map((cc) => (
                   <button
                     key={cc}
                     type="button"
@@ -1327,7 +1340,7 @@ export default function LandingPage({ session }) {
                 </button>
               ))}
               <div className="h-5 w-px bg-[var(--gp-border)] mx-1 hidden sm:block" />
-              {SUPPORTED_REGIONS.slice(0, 4).map((r) => (
+              {feedRegionPills.map((r) => (
                 <button
                   key={r.code}
                   type="button"

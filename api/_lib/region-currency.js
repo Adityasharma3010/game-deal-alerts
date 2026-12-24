@@ -1,7 +1,10 @@
 export const REGION_CURRENCY_MAP = Object.freeze({
   IN: "INR", US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD",
-  JP: "JPY", CN: "CNY", KR: "KRW", CH: "CHF", BR: "BRL", MX: "MXN",
-  SG: "SGD", HK: "HKD", TW: "TWD", PL: "PLN", SE: "SEK", NO: "NOK",
+  JP: "JPY", CN: "CNY", KR: "KRW", CH: "CHF", BR: "BRL", CO: "COP",
+  AR: "ARS", CL: "CLP", PE: "PEN", MX: "MXN",
+  SG: "SGD", HK: "HKD", TW: "TWD", ID: "IDR", MY: "MYR", PH: "PHP",
+  TH: "THB", VN: "VND", UA: "UAH", IL: "ILS", KZ: "KZT", KW: "KWD",
+  QA: "QAR", PL: "PLN", SE: "SEK", NO: "NOK",
   DK: "DKK", TR: "TRY", ZA: "ZAR", AE: "AED", SA: "SAR",
   AT: "EUR", BE: "EUR", CY: "EUR", DE: "EUR", ES: "EUR", FI: "EUR",
   FR: "EUR", GR: "EUR", IE: "EUR", IT: "EUR", LU: "EUR", NL: "EUR",
