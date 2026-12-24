@@ -16,6 +16,35 @@ function decodeEntities(str) {
     .trim();
 }
 
+function normalizeCoverTitle(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[’'"`™®©:–—-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function lookupSteamCover(title) {
+  try {
+    const res = await fetch(
+      `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&l=english&cc=US`,
+      { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(3000) },
+    );
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const items = Array.isArray(json?.items) ? json.items : [];
+    const target = normalizeCoverTitle(title);
+    const hit =
+      items.find((it) => normalizeCoverTitle(it?.name) === target) ||
+      items.find((it) => normalizeCoverTitle(it?.name).startsWith(`${target} `)) ||
+      items[0];
+    if (!hit?.id) return null;
+    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${hit.id}/header.jpg`;
+  } catch {
+    return null;
+  }
+}
+
 async function lookupXboxCover(title) {
   try {
     const sUrl = `https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=US&languages=en-US&productFamilyNames=Games&query=${encodeURIComponent(title)}`;
@@ -151,15 +180,15 @@ export async function fetchXboxGamePassMonthly() {
   const body = contentMatch?.[1] || "";
   const { added, leaving } = body ? parseXboxWaveContent(body, announcementUrl) : { added: [], leaving: [] };
 
-  // Enrich covers in parallel (capped to keep serverless response fast).
+  // Enrich ALL titles with Xbox Display Catalog cover art, falling back to Steam HD header.jpg.
   const enrich = async (list) =>
     Promise.all(
-      list.map(async (item, idx) => {
-        if (idx >= 12) return { ...item, coverImageUrl: null };
+      list.map(async (item) => {
         const meta = await lookupXboxCover(item.title);
+        const coverImageUrl = meta.coverImageUrl || (await lookupSteamCover(item.title));
         return {
           ...item,
-          coverImageUrl: meta.coverImageUrl,
+          coverImageUrl,
           storeUrl: meta.storeUrl || item.storeUrl,
         };
       }),

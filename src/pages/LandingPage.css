@@ -537,8 +537,21 @@
   animation-duration: 36s;
 }
 
-.lp-marquee-viewport:hover .lp-marquee-track {
+.lp-marquee-viewport:hover .lp-marquee-track,
+.lp-marquee-viewport--paused .lp-marquee-track {
   animation-play-state: paused;
+}
+
+.lp-marquee-lane-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
 }
 
 @keyframes lp-marquee-scroll {

@@ -353,6 +353,27 @@ function decodeHtmlEntities(str) {
     .trim();
 }
 
+async function lookupSteamHeaderFallback(title) {
+  try {
+    const res = await fetch(
+      `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&l=english&cc=US`,
+      { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(3000) },
+    );
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const items = Array.isArray(json?.items) ? json.items : [];
+    const target = normalizeStrictTitle(title);
+    const hit =
+      items.find((it) => normalizeStrictTitle(it?.name) === target) ||
+      items.find((it) => normalizeStrictTitle(it?.name).startsWith(`${target} `)) ||
+      items[0];
+    if (!hit?.id) return null;
+    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${hit.id}/header.jpg`;
+  } catch {
+    return null;
+  }
+}
+
 function parsePsCatalogEntries(body, fallbackUrl) {
   const catalog = [];
   const seen = new Set();
@@ -433,11 +454,12 @@ export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
           results.find((g) => normalizeStrictTitle(g.title).startsWith(`${target} `)) ||
           results[0] ||
           null;
+        const coverImageUrl = hit?.coverImageUrl || (await lookupSteamHeaderFallback(title));
         return {
           id: hit?.id || `ps-plus-${target.replace(/\s+/g, "-")}`,
           store: "ps",
           title,
-          coverImageUrl: hit?.coverImageUrl || null,
+          coverImageUrl,
           currentPrice: 0,
           originalPrice: hit?.currentPrice && hit.currentPrice > 0 ? hit.currentPrice : null,
           discountPercent: 100,
@@ -469,9 +491,10 @@ export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
           results.find((g) => normalizeStrictTitle(g.title) === target) ||
           results.find((g) => normalizeStrictTitle(g.title).startsWith(`${target} `)) ||
           null;
+        const coverImageUrl = hit?.coverImageUrl || (await lookupSteamHeaderFallback(entry.title));
         return {
           ...entry,
-          coverImageUrl: hit?.coverImageUrl || null,
+          coverImageUrl,
           storeUrl: hit?.storeUrl || entry.storeUrl,
         };
       }),

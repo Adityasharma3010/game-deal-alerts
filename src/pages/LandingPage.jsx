@@ -204,6 +204,8 @@ export default function LandingPage({ session }) {
   const [psDeals, setPsDeals] = useState([]);
   const [psPlusMonthly, setPsPlusMonthly] = useState({ monthLabel: null, announcementUrl: null, games: [], catalog: [], catalogMonthLabel: null, catalogUrl: null });
   const [xboxGamePass, setXboxGamePass] = useState({ monthLabel: null, announcementUrl: null, games: [], leaving: [] });
+  const [gpPaused, setGpPaused] = useState(false);
+  const [psPaused, setPsPaused] = useState(false);
   const [steamFreeGames, setSteamFreeGames] = useState([]);
   const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
   const [loadedRegion, setLoadedRegion] = useState(null);
@@ -1747,142 +1749,152 @@ export default function LandingPage({ session }) {
             ))}
           </div>
 
-          {/* LIVE XBOX GAME PASS GAMES ADDED THIS MONTH */}
-          <div id="xbox-gamepass" className="lp-panel p-6">
+          {/* UNIFIED DUAL-LANE XBOX GAME PASS ARCADE SHOWCASE */}
+          <div id="xbox-gamepass" className="lp-panel p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="lp-section-kicker" style={{ color: "#34d399" }}>
-                  03B // XBOX GAME PASS · NEW ADDITIONS
+                  03B // XBOX GAME PASS · DUAL-LANE ARCADE
                 </p>
                 <h3 className="mt-1 font-display text-2xl font-extrabold">
                   {xboxGamePass.monthLabel
                     ? `${xboxGamePass.monthLabel} Game Pass Lineup`
-                    : "Added to Xbox Game Pass"}
+                    : "Xbox Game Pass Monthly Lineup"}
                 </h3>
               </div>
-              {xboxGamePass.announcementUrl && (
-                <a
-                  href={xboxGamePass.announcementUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="lp-store-pill lp-store-pill--xbox hover:border-emerald-300"
+              <div className="flex flex-wrap items-center gap-2">
+                {xboxGamePass.games.length > 0 && (
+                  <span className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    +{xboxGamePass.games.length} Added
+                  </span>
+                )}
+                {xboxGamePass.leaving?.length > 0 && (
+                  <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    {xboxGamePass.leaving.length} Leaving
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setGpPaused((p) => !p)}
+                  className="rounded-full border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-3 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-text-soft)] transition hover:border-emerald-400/60 hover:text-white"
                 >
-                  XBOX WIRE ↗
-                </a>
-              )}
+                  {gpPaused ? "▶ Resume" : "⏸ Pause"}
+                </button>
+                {xboxGamePass.announcementUrl && (
+                  <a
+                    href={xboxGamePass.announcementUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="lp-store-pill lp-store-pill--xbox hover:border-emerald-300"
+                  >
+                    XBOX WIRE ↗
+                  </a>
+                )}
+              </div>
             </div>
 
-            <div className="mt-5">
-              {xboxGamePass.games.length === 0 ? (
-                <p className="text-sm text-[var(--gp-muted)]">
-                  Fetching this month&apos;s Xbox Game Pass additions from Xbox Wire...
+            <div className="mt-5 space-y-5">
+              <div>
+                <p className="lp-marquee-lane-label text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Joining This Month
                 </p>
-              ) : (
-                <div className="lp-marquee-viewport">
-                  <div className="lp-marquee-track">
-                    {[...xboxGamePass.games, ...xboxGamePass.games].map((game, idx) => (
-                      <a
-                        key={`${game.id}-${idx}`}
-                        href={game.storeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="lp-marquee-card lp-marquee-card--xbox"
-                      >
-                        {game.coverImageUrl ? (
-                          <img
-                            src={game.coverImageUrl}
-                            alt={game.title}
-                            loading="lazy"
-                            className="lp-marquee-card__img"
-                          />
-                        ) : (
-                          <div className="lp-marquee-card__fallback" aria-hidden="true">
-                            {game.title.slice(0, 2).toUpperCase()}
+                {xboxGamePass.games.length === 0 ? (
+                  <p className="text-sm text-[var(--gp-muted)]">
+                    Fetching this month&apos;s Xbox Game Pass additions from Xbox Wire...
+                  </p>
+                ) : (
+                  <div className={`lp-marquee-viewport ${gpPaused ? "lp-marquee-viewport--paused" : ""}`}>
+                    <div className="lp-marquee-track">
+                      {[...xboxGamePass.games, ...xboxGamePass.games].map((game, idx) => (
+                        <a
+                          key={`${game.id}-${idx}`}
+                          href={game.storeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="lp-marquee-card lp-marquee-card--xbox"
+                        >
+                          {game.coverImageUrl ? (
+                            <img
+                              src={game.coverImageUrl}
+                              alt={game.title}
+                              loading="lazy"
+                              className="lp-marquee-card__img"
+                            />
+                          ) : (
+                            <div className="lp-marquee-card__fallback" aria-hidden="true">
+                              {game.title.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="lp-marquee-card__vignette" aria-hidden="true" />
+                          <span className="lp-marquee-card__badge">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                            {game.dateLabel ? game.dateLabel.toUpperCase() : "NEW"}
+                          </span>
+                          <div className="lp-marquee-card__content">
+                            <p className="truncate font-display text-sm font-extrabold text-white">
+                              {game.title}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono-num text-[10px] text-slate-300/85">
+                              {game.platforms || "Xbox Game Pass ↗"}
+                            </p>
                           </div>
-                        )}
-                        <div className="lp-marquee-card__vignette" aria-hidden="true" />
-                        <span className="lp-marquee-card__badge">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          {game.dateLabel ? game.dateLabel.toUpperCase() : "NEW"}
-                        </span>
-                        <div className="lp-marquee-card__content">
-                          <p className="truncate font-display text-sm font-extrabold text-white">
-                            {game.title}
-                          </p>
-                          <p className="mt-0.5 truncate font-mono-num text-[10px] text-slate-300/85">
-                            {game.platforms || "Xbox Game Pass ↗"}
-                          </p>
-                        </div>
-                      </a>
-                    ))}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {xboxGamePass.leaving?.length > 0 && (
+                <div>
+                  <p className="lp-marquee-lane-label text-amber-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                    Leaving Soon · Play or Save Before Removal
+                  </p>
+                  <div className={`lp-marquee-viewport ${gpPaused ? "lp-marquee-viewport--paused" : ""}`}>
+                    <div className="lp-marquee-track lp-marquee-track--reverse">
+                      {[...xboxGamePass.leaving, ...xboxGamePass.leaving].map((game, idx) => (
+                        <a
+                          key={`${game.id}-${idx}`}
+                          href={game.storeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="lp-marquee-card lp-marquee-card--leaving"
+                        >
+                          {game.coverImageUrl ? (
+                            <img
+                              src={game.coverImageUrl}
+                              alt={game.title}
+                              loading="lazy"
+                              className="lp-marquee-card__img"
+                            />
+                          ) : (
+                            <div className="lp-marquee-card__fallback" aria-hidden="true">
+                              {game.title.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="lp-marquee-card__vignette" aria-hidden="true" />
+                          <span className="lp-marquee-card__badge">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                            {game.leaveDate ? `LEAVING ${game.leaveDate.toUpperCase()}` : "LEAVING SOON"}
+                          </span>
+                          <div className="lp-marquee-card__content">
+                            <p className="truncate font-display text-sm font-extrabold text-white">
+                              {game.title}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono-num text-[10px] text-slate-300/85">
+                              {game.platforms || "Save before it leaves ↗"}
+                            </p>
+                          </div>
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
             </div>
           </div>
-
-          {/* LIVE XBOX GAME PASS GAMES LEAVING THIS MONTH */}
-          {xboxGamePass.leaving?.length > 0 && (
-            <div id="xbox-gamepass-leaving" className="lp-panel p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="lp-section-kicker" style={{ color: "#fbbf24" }}>
-                    03B // LEAVING XBOX GAME PASS
-                  </p>
-                  <h3 className="mt-1 font-display text-2xl font-extrabold">
-                    {xboxGamePass.monthLabel
-                      ? `Leaving ${xboxGamePass.monthLabel}`
-                      : "Leaving Game Pass Soon"}
-                  </h3>
-                </div>
-                <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  {xboxGamePass.leaving.length} Leaving
-                </span>
-              </div>
-
-              <div className="mt-5">
-                <div className="lp-marquee-viewport">
-                  <div className="lp-marquee-track lp-marquee-track--reverse">
-                    {[...xboxGamePass.leaving, ...xboxGamePass.leaving].map((game, idx) => (
-                      <a
-                        key={`${game.id}-${idx}`}
-                        href={game.storeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="lp-marquee-card lp-marquee-card--leaving"
-                      >
-                        {game.coverImageUrl ? (
-                          <img
-                            src={game.coverImageUrl}
-                            alt={game.title}
-                            loading="lazy"
-                            className="lp-marquee-card__img"
-                          />
-                        ) : (
-                          <div className="lp-marquee-card__fallback" aria-hidden="true">
-                            {game.title.slice(0, 2).toUpperCase()}
-                          </div>
-                        )}
-                        <div className="lp-marquee-card__vignette" aria-hidden="true" />
-                        <span className="lp-marquee-card__badge">
-                          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                          {game.leaveDate ? `LEAVING ${game.leaveDate.toUpperCase()}` : "LEAVING SOON"}
-                        </span>
-                        <div className="lp-marquee-card__content">
-                          <p className="truncate font-display text-sm font-extrabold text-white">
-                            {game.title}
-                          </p>
-                          <p className="mt-0.5 truncate font-mono-num text-[10px] text-slate-300/85">
-                            {game.platforms || "Save before it leaves ↗"}
-                          </p>
-                        </div>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
@@ -2020,20 +2032,29 @@ export default function LandingPage({ session }) {
                       : "New in Game Catalog"}
                   </h3>
                 </div>
-                {psPlusMonthly.catalogUrl && (
-                  <a
-                    href={psPlusMonthly.catalogUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="lp-store-pill lp-store-pill--ps hover:border-indigo-300"
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPsPaused((p) => !p)}
+                    className="rounded-full border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-3 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-text-soft)] transition hover:border-indigo-400/60 hover:text-white"
                   >
-                    {psPlusMonthly.catalog.length} GAMES · BLOG ↗
-                  </a>
-                )}
+                    {psPaused ? "▶ Resume" : "⏸ Pause"}
+                  </button>
+                  {psPlusMonthly.catalogUrl && (
+                    <a
+                      href={psPlusMonthly.catalogUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="lp-store-pill lp-store-pill--ps hover:border-indigo-300"
+                    >
+                      {psPlusMonthly.catalog.length} GAMES · BLOG ↗
+                    </a>
+                  )}
+                </div>
               </div>
 
               <div className="mt-5">
-                <div className="lp-marquee-viewport">
+                <div className={`lp-marquee-viewport ${psPaused ? "lp-marquee-viewport--paused" : ""}`}>
                   <div className="lp-marquee-track lp-marquee-track--fast">
                     {[...psPlusMonthly.catalog, ...psPlusMonthly.catalog].map((game, idx) => (
                       <a
