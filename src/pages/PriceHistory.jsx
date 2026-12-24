@@ -709,14 +709,18 @@ export default function PriceHistory() {
                         : `${stats.positionPct}% FROM LOW`}
                 </span>
               </div>
-              <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--gp-bg-elevated)]">
+              <div className="relative h-2.5 w-full rounded-full bg-[var(--gp-bg-elevated)]">
                 {stats.highest === stats.lowest ? (
-                  <div className="h-full w-full bg-white/[0.08]" />
+                  <div className="h-full w-full rounded-full bg-white/[0.08]" />
                 ) : (
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 transition-all duration-500"
-                    style={{ width: `${Math.max(4, stats.positionPct)}%` }}
-                  />
+                  <>
+                    <div className="h-full w-full rounded-full bg-gradient-to-r from-emerald-400/75 via-cyan-400/60 to-amber-400/75" />
+                    <span
+                      aria-hidden="true"
+                      style={{ left: `${stats.positionPct}%` }}
+                      className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#070a12] bg-white shadow-[0_0_12px_rgba(0,240,255,0.85)] transition-all duration-500"
+                    />
+                  </>
                 )}
               </div>
               <div className="flex items-center justify-between font-mono-num text-[11px] text-[var(--gp-muted)]">
