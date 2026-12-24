@@ -6,11 +6,38 @@ import GamePagination from "../components/GamePagination";
 import HudSkeleton from "../components/HudSkeleton";
 import { AnimatedPrice, TiltCard, TypewriterText } from "../components/MotionPrimitives";
 import { useLanguage } from "../context/LanguageContext";
-import { localizeGameTitle } from "../i18n/translations";
+import { localizeGameTitle, type LanguageCode } from "../i18n/translations";
+
+interface AlertEventRow {
+  id: string;
+  event_type: string;
+  price: number | null;
+  original_price: number | null;
+  discount_percent: number | null;
+  currency: string;
+  message: string | null;
+  created_at: string;
+  email_sent_at: string | null;
+  email_error: string | null;
+  tracked_game?: {
+    id?: string;
+    edition?: string | null;
+    game?: { title?: string | null; cover_image_url?: string | null } | null;
+  } | null;
+  store_product?: {
+    store?: string | null;
+    product_url?: string | null;
+    product_title?: string | null;
+    edition?: string | null;
+  } | null;
+}
+
+type DeliveryFilter = "all" | "sent" | "queued" | "failed";
+type StoreFilter = "all" | "steam" | "epic" | "xbox" | "ps";
 
 const ALERTS_PAGE_SIZE = 6;
 
-function getEventBadge(eventType, lang) {
+function getEventBadge(eventType: string, lang: LanguageCode) {
   if (eventType === "minimum_discount") {
     return { tag: lang === "hi" ? "छूट स्ट्राइक" : "% DROP HIT", accent: "var(--gp-accent-2)" };
   }
@@ -23,7 +50,7 @@ function getEventBadge(eventType, lang) {
   return { tag: lang === "hi" ? "नई लिस्टिंग" : "FIRST LISTING", accent: "var(--gp-accent-3)" };
 }
 
-function getEmailDeliveryBadge(event, lang) {
+function getEmailDeliveryBadge(event: AlertEventRow, lang: LanguageCode) {
   if (event.email_sent_at) {
     return {
       label: lang === "hi" ? "ईमेल भेजा गया" : `Emailed · ${new Date(event.email_sent_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
@@ -47,23 +74,23 @@ function getEmailDeliveryBadge(event, lang) {
 
 export default function AlertActivity() {
   const { t, lang } = useLanguage();
-  const [events, setEvents] = useState([]);
+  const [events, setEvents] = useState<AlertEventRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
-  const [deliveryFilter, setDeliveryFilter] = useState("all"); // all | sent | queued | failed
-  const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic | xbox | ps
-  const listRef = useRef(null);
+  const [deliveryFilter, setDeliveryFilter] = useState<DeliveryFilter>("all");
+  const [storeFilter, setStoreFilter] = useState<StoreFilter>("all");
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     setError("");
     try {
-      const rows = await getMyAlertEvents();
+      const rows = (await getMyAlertEvents()) as unknown as AlertEventRow[];
       setEvents(rows);
     } catch (loadError) {
-      setError(loadError?.message || "Unable to load alert activity.");
+      setError(loadError instanceof Error ? loadError.message : "Unable to load alert activity.");
     } finally {
       setRefreshing(false);
     }
@@ -72,8 +99,10 @@ export default function AlertActivity() {
   useEffect(() => {
     let active = true;
     getMyAlertEvents()
-      .then((rows) => { if (active) setEvents(rows); })
-      .catch((loadError) => { if (active) setError(loadError?.message || "Unable to load alert activity."); })
+      .then((rows) => { if (active) setEvents(rows as unknown as AlertEventRow[]); })
+      .catch((loadError: unknown) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Unable to load alert activity.");
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
@@ -120,6 +149,21 @@ export default function AlertActivity() {
     }, list);
     return () => ctx.revert();
   }, [safePage, events.length]);
+
+  const deliveryOptions: Array<{ id: DeliveryFilter; label: string }> = [
+    { id: "all", label: "ALL" },
+    { id: "sent", label: "EMAILED" },
+    { id: "queued", label: "QUEUED" },
+    { id: "failed", label: "FAILED" },
+  ];
+
+  const storeOptions: Array<{ id: StoreFilter; label: string }> = [
+    { id: "all", label: "ALL STORES" },
+    { id: "steam", label: "STEAM" },
+    { id: "epic", label: "EPIC" },
+    { id: "xbox", label: "XBOX" },
+    { id: "ps", label: "PS" },
+  ];
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-6 p-5 sm:p-8">
@@ -215,12 +259,7 @@ export default function AlertActivity() {
           {events.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 px-4 py-3">
               <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { id: "all", label: "ALL" },
-                  { id: "sent", label: "EMAILED" },
-                  { id: "queued", label: "QUEUED" },
-                  { id: "failed", label: "FAILED" },
-                ].map((opt) => (
+                {deliveryOptions.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
@@ -236,13 +275,7 @@ export default function AlertActivity() {
                 ))}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { id: "all", label: "ALL STORES" },
-                  { id: "steam", label: "STEAM" },
-                  { id: "epic", label: "EPIC" },
-                  { id: "xbox", label: "XBOX" },
-                  { id: "ps", label: "PS" },
-                ].map((opt) => (
+                {storeOptions.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"

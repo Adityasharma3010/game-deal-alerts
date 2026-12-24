@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { saveMyRegionalPreference, SUPPORTED_REGIONS } from "../services/regions";
 import { getMyProfile, updateMyPassword, updateMyProfile } from "../services/profile";
 import Select from "../components/Select";
@@ -52,8 +52,8 @@ export default function Settings() {
         setEmail(profile.email);
         setRegionCode(profile.regionCode);
       })
-      .catch((err) => {
-        if (active) setProfileError(err.message || "Unable to load account settings.");
+      .catch((err: unknown) => {
+        if (active) setProfileError(err instanceof Error ? err.message : "Unable to load account settings.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -63,7 +63,7 @@ export default function Settings() {
 
   const selectedRegion = SUPPORTED_REGIONS.find((region) => region.code === regionCode);
 
-  async function handleSaveProfile(event) {
+  async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSavingProfile(true);
     setProfileError("");
@@ -76,13 +76,13 @@ export default function Settings() {
           : "Profile information updated.",
       );
     } catch (err) {
-      setProfileError(err.message || "Unable to update profile.");
+      setProfileError(err instanceof Error ? err.message : "Unable to update profile.");
     } finally {
       setSavingProfile(false);
     }
   }
 
-  async function handleSavePassword(event) {
+  async function handleSavePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSavingPassword(true);
     setPasswordError("");
@@ -93,13 +93,13 @@ export default function Settings() {
       setConfirmPassword("");
       setPasswordMessage("Password updated successfully.");
     } catch (err) {
-      setPasswordError(err.message || "Unable to update password.");
+      setPasswordError(err instanceof Error ? err.message : "Unable to update password.");
     } finally {
       setSavingPassword(false);
     }
   }
 
-  async function handleSaveRegion(event) {
+  async function handleSaveRegion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSavingRegion(true);
     setRegionError("");
@@ -108,7 +108,7 @@ export default function Settings() {
       const saved = await saveMyRegionalPreference(regionCode);
       setRegionMessage(`Default region saved: ${saved.name} (${saved.currency}).`);
     } catch (err) {
-      setRegionError(err.message || "Unable to save regional settings.");
+      setRegionError(err instanceof Error ? err.message : "Unable to save regional settings.");
     } finally {
       setSavingRegion(false);
     }
@@ -122,7 +122,7 @@ export default function Settings() {
     setPsnError("");
   }
 
-  async function handleConnectPsn(event) {
+  async function handleConnectPsn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setConnectingPsn(true);
     setPsnError("");
@@ -134,7 +134,7 @@ export default function Settings() {
       setPsnTokenInput("");
       setPsnMessage("PlayStation session verified for this tab only. Never saved to our database.");
     } catch (err) {
-      setPsnError(err.message || "Unable to verify PSN session token.");
+      setPsnError(err instanceof Error ? err.message : "Unable to verify PSN session token.");
     } finally {
       setConnectingPsn(false);
     }
@@ -249,7 +249,7 @@ export default function Settings() {
               <Select
                 value={regionCode}
                 disabled={savingRegion}
-                onChange={setRegionCode}
+                onChange={(nextVal) => setRegionCode(String(nextVal))}
                 ariaLabel="Default storefront region"
                 options={SUPPORTED_REGIONS.map((region) => ({
                   value: region.code,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   deleteCommunityDeal,
   getCommunityDeals,
@@ -10,6 +10,19 @@ import { getRegion, SUPPORTED_REGIONS } from "../services/regions";
 import { BlindsButton, TiltCard } from "../components/MotionPrimitives";
 import HudSkeleton from "../components/HudSkeleton";
 import Select from "../components/Select";
+import type { CommunityDeal } from "../types/domain";
+
+interface AutofillItem {
+  id?: string | number;
+  steamAppId?: string | number;
+  title?: string;
+  storeUrl?: string;
+  currentPrice?: number | null;
+  originalPrice?: number | null;
+  currency?: string;
+}
+
+type SortMode = "hot" | "newest" | "discount";
 
 const STORE_OPTIONS = [
   { id: "steam", label: "Steam" },
@@ -20,11 +33,11 @@ const STORE_OPTIONS = [
 ];
 
 export default function CommunityDeals() {
-  const [deals, setDeals] = useState([]);
+  const [deals, setDeals] = useState<CommunityDeal[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [storeFilter, setStoreFilter] = useState("all");
-  const [sortBy, setSortBy] = useState("hot"); // hot | newest | discount
+  const [sortBy, setSortBy] = useState<SortMode>("hot");
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -37,7 +50,7 @@ export default function CommunityDeals() {
   const [dealUrl, setDealUrl] = useState("");
   const [note, setNote] = useState("");
   const [autofillLoading, setAutofillLoading] = useState(false);
-  const [autofillResults, setAutofillResults] = useState([]);
+  const [autofillResults, setAutofillResults] = useState<AutofillItem[]>([]);
   const [autofillNote, setAutofillNote] = useState("");
 
   useEffect(() => {
@@ -46,8 +59,8 @@ export default function CommunityDeals() {
       .then((rows) => {
         if (active) setDeals(rows);
       })
-      .catch((err) => {
-        if (active) setError(err?.message || "Unable to load community deals.");
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : "Unable to load community deals.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -60,13 +73,13 @@ export default function CommunityDeals() {
   const visibleDeals = useMemo(() => {
     const filtered = deals.filter((d) => storeFilter === "all" || d.store === storeFilter);
     if (sortBy === "newest") {
-      return [...filtered].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      return [...filtered].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     }
     if (sortBy === "discount") {
       return [...filtered].sort((a, b) => (b.discount_percent || 0) - (a.discount_percent || 0));
     }
     return [...filtered].sort(
-      (a, b) => b.voteCount - a.voteCount || new Date(b.created_at) - new Date(a.created_at),
+      (a, b) => b.voteCount - a.voteCount || new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     );
   }, [deals, storeFilter, sortBy]);
 
@@ -95,7 +108,7 @@ export default function CommunityDeals() {
               ? `/api/xbox-search?store=ps&q=${encodeURIComponent(q)}&cc=${encodeURIComponent(regionCode)}`
               : `/api/xbox-search?q=${encodeURIComponent(q)}&cc=${encodeURIComponent(regionCode)}`;
       const res = await fetch(endpoint);
-      const data = await res.json().catch(() => ({}));
+      const data = (await res.json().catch(() => ({}))) as { error?: string; games?: AutofillItem[] };
       if (!res.ok) throw new Error(data?.error || "Search failed.");
       const list = (data?.games || []).slice(0, 5);
       if (!list.length) {
@@ -104,13 +117,13 @@ export default function CommunityDeals() {
         setAutofillResults(list);
       }
     } catch (err) {
-      setAutofillNote(err?.message || "Auto-fill unavailable right now.");
+      setAutofillNote(err instanceof Error ? err.message : "Auto-fill unavailable right now.");
     } finally {
       setAutofillLoading(false);
     }
   }
 
-  async function handlePickAutofill(item) {
+  async function handlePickAutofill(item: AutofillItem) {
     setAutofillResults([]);
     setTitle(item.title || title);
     if (item.storeUrl) setDealUrl(item.storeUrl);
@@ -129,7 +142,9 @@ export default function CommunityDeals() {
         const detRes = await fetch(
           `/api/steam-details?appid=${encodeURIComponent(item.steamAppId)}&cc=${encodeURIComponent(regionCode)}`,
         );
-        const det = await detRes.json().catch(() => null);
+        const det = (await detRes.json().catch(() => null)) as {
+          editions?: Array<{ currentPrice?: number | null; originalPrice?: number | null }>;
+        } | null;
         const ed = det?.editions?.[0];
         if (ed?.currentPrice !== null && ed?.currentPrice !== undefined) {
           setPrice(String(ed.currentPrice));
@@ -146,7 +161,7 @@ export default function CommunityDeals() {
     setAutofillNote("Auto-filled! You can tweak any field before posting.");
   }
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setFormError("");
@@ -170,13 +185,13 @@ export default function CommunityDeals() {
       setNote("");
       setShowForm(false);
     } catch (err) {
-      setFormError(err?.message || "Unable to submit deal.");
+      setFormError(err instanceof Error ? err.message : "Unable to submit deal.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleVote(deal) {
+  async function handleVote(deal: CommunityDeal) {
     const nextVoted = !deal.hasVoted;
     setDeals((prev) =>
       prev.map((d) =>
@@ -188,7 +203,7 @@ export default function CommunityDeals() {
     try {
       await toggleCommunityDealVote(deal.id, deal.hasVoted);
     } catch (err) {
-      setError(err?.message || "Unable to update vote.");
+      setError(err instanceof Error ? err.message : "Unable to update vote.");
       setDeals((prev) =>
         prev.map((d) =>
           d.id === deal.id ? { ...d, hasVoted: deal.hasVoted, voteCount: deal.voteCount } : d,
@@ -197,15 +212,21 @@ export default function CommunityDeals() {
     }
   }
 
-  async function handleDelete(dealId) {
+  async function handleDelete(dealId: string) {
     setError("");
     try {
       await deleteCommunityDeal(dealId);
       setDeals((prev) => prev.filter((d) => d.id !== dealId));
     } catch (err) {
-      setError(err?.message || "Unable to delete deal.");
+      setError(err instanceof Error ? err.message : "Unable to delete deal.");
     }
   }
+
+  const sortOptions: Array<{ id: SortMode; label: string }> = [
+    { id: "hot", label: "HOT" },
+    { id: "newest", label: "NEWEST" },
+    { id: "discount", label: "BIGGEST %" },
+  ];
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-6 p-5 sm:p-8">
@@ -268,13 +289,13 @@ export default function CommunityDeals() {
             </div>
             <Select
               value={store}
-              onChange={setStore}
+              onChange={(nextVal) => setStore(String(nextVal))}
               ariaLabel="Storefront"
               options={STORE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
             />
             <Select
               value={regionCode}
-              onChange={setRegionCode}
+              onChange={(nextVal) => setRegionCode(String(nextVal))}
               searchable
               searchPlaceholder="Search country or currency..."
               ariaLabel="Region"
@@ -386,11 +407,7 @@ export default function CommunityDeals() {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: "hot", label: "HOT" },
-            { id: "newest", label: "NEWEST" },
-            { id: "discount", label: "BIGGEST %" },
-          ].map((opt) => (
+          {sortOptions.map((opt) => (
             <button
               key={opt.id}
               type="button"
