@@ -1,0 +1,39 @@
+{
+  "name": "GamePulse — Multi-Store Game Deal Radar",
+  "short_name": "GamePulse",
+  "description": "Track exact game editions across Steam, Epic Games Store, Xbox, and PlayStation Store with native regional currencies and automated deal alerts.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07090f",
+  "theme_color": "#07090f",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "My Games",
+      "short_name": "My Games",
+      "url": "/my-games",
+      "description": "Open your tracked multi-store library"
+    },
+    {
+      "name": "Price History",
+      "short_name": "History",
+      "url": "/price-history",
+      "description": "View historical price charts and verdicts"
+    },
+    {
+      "name": "Community Deals",
+      "short_name": "Deals",
+      "url": "/community",
+      "description": "Browse community-spotted deals"
+    }
+  ]
+}
