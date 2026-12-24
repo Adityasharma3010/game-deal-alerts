@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import gsap from "gsap";
 import { formatMoney, formatShortDate, formatShortDateTime, formatStoreName, getMyPriceHistory } from "../services/stores";
 import { AnimatedPrice, TiltCard, TypewriterText } from "../components/MotionPrimitives";
@@ -6,10 +6,28 @@ import Select from "../components/Select";
 import HudSkeleton from "../components/HudSkeleton";
 import GamePagination from "../components/GamePagination";
 import { useLanguage } from "../context/LanguageContext";
-import { localizeCurrency, localizeGameTitle } from "../i18n/translations";
+import { localizeCurrency, localizeGameTitle, type LanguageCode } from "../i18n/translations";
+
+interface PriceHistoryRow {
+  id: string;
+  price: number;
+  original_price: number | null;
+  discount_percent: number | null;
+  currency: string;
+  recorded_at: string;
+  store_product?: {
+    id?: string;
+    store?: string;
+    region_code?: string | null;
+    steam_package_id?: number | null;
+    product_title?: string | null;
+    edition?: string | null;
+    game?: { id?: string; title?: string | null; cover_image_url?: string | null } | null;
+  } | null;
+}
 
 const HISTORY_PAGE_SIZE = 8;
-const TIME_RANGES = [
+const TIME_RANGES: Array<{ id: string; label: string; days: number | null }> = [
   { id: "7d", label: "7D", days: 7 },
   { id: "30d", label: "30D", days: 30 },
   { id: "90d", label: "90D", days: 90 },
@@ -18,14 +36,24 @@ const TIME_RANGES = [
   { id: "all", label: "ALL", days: null },
 ];
 
-function PriceTrendChart({ points, currency, title, lang = "en" }) {
-  const wrapRef = useRef(null);
-  const svgRef = useRef(null);
-  const tooltipRef = useRef(null);
-  const [hoverIdx, setHoverIdx] = useState(null);
+function PriceTrendChart({
+  points,
+  currency,
+  title,
+  lang = "en",
+}: {
+  points: PriceHistoryRow[];
+  currency: string;
+  title: string;
+  lang?: LanguageCode;
+}) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const ordered = useMemo(
-    () => [...points].sort((a, b) => new Date(a.recorded_at) - new Date(b.recorded_at)),
+    () => [...points].sort((a, b) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime()),
     [points],
   );
 
@@ -54,7 +82,7 @@ function PriceTrendChart({ points, currency, title, lang = "en" }) {
       return { x, y, point, isChangeNode };
     });
 
-    let linePath;
+    let linePath: string;
     if (coords.length === 1) {
       linePath = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
     } else {
@@ -82,7 +110,7 @@ function PriceTrendChart({ points, currency, title, lang = "en" }) {
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg || !chartData || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
-    const line = svg.querySelector(".ph-line");
+    const line = svg.querySelector<SVGGeometryElement>(".ph-line");
     const areaClip = svg.querySelector(".ph-area-clip-rect");
     const dots = svg.querySelectorAll(".ph-dot");
 
@@ -137,9 +165,9 @@ function PriceTrendChart({ points, currency, title, lang = "en" }) {
     : title;
   const activeEdition = activeNode?.point.store_product?.edition || "";
 
-  function handlePointerMove(e) {
+  function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
     const svg = svgRef.current;
-    if (!svg || !chartData.coords.length) return;
+    if (!svg || !chartData || !chartData.coords.length) return;
     const rect = svg.getBoundingClientRect();
     const svgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * chartData.width;
     let bestIdx = 0;
@@ -365,7 +393,7 @@ function PriceTrendChart({ points, currency, title, lang = "en" }) {
 
 export default function PriceHistory() {
   const { t, lang } = useLanguage();
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState<PriceHistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedRegionCurrency, setSelectedRegionCurrency] = useState("");
@@ -373,26 +401,29 @@ export default function PriceHistory() {
   const [timeRange, setTimeRange] = useState("all");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [page, setPage] = useState(1);
-  const listRef = useRef(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
     getMyPriceHistory(200)
       .then((rows) => {
         if (!active) return;
-        setHistory(rows);
-        if (rows.length > 0) {
-          const first = rows[0];
+        const typed = rows as unknown as PriceHistoryRow[];
+        setHistory(typed);
+        if (typed.length > 0) {
+          const first = typed[0];
           setSelectedRegionCurrency(`${first.store_product?.region_code || "IN"}:${first.currency || "INR"}`);
         }
       })
-      .catch((loadError) => { if (active) setError(loadError?.message || "Unable to load price history."); })
+      .catch((loadError: unknown) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Unable to load price history.");
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
 
   const regionCurrencyOptions = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, { value: string; label: string }>();
     for (const row of history) {
       const region = row.store_product?.region_code || "IN";
       const currency = row.currency || "INR";
@@ -408,7 +439,7 @@ export default function PriceHistory() {
   }, [history, selectedRegionCurrency]);
 
   const productOptions = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, { value: string; label: string }>();
     for (const row of rowsInCurrency) {
       const sp = row.store_product;
       if (!sp?.id || map.has(sp.id)) continue;
@@ -470,7 +501,7 @@ export default function PriceHistory() {
   const stats = useMemo(() => {
     if (!allProductRows.length) return null;
     const chronological = [...allProductRows].sort(
-      (a, b) => new Date(a.recorded_at) - new Date(b.recorded_at),
+      (a, b) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime(),
     );
     const prices = chronological.map((r) => Number(r.price)).filter(Number.isFinite);
     if (!prices.length) return null;
@@ -489,7 +520,7 @@ export default function PriceHistory() {
     let saleCycles = 0;
     let maxDiscount = 0;
     let discountSum = 0;
-    let lastSaleAt = null;
+    let lastSaleAt: string | null = null;
     let prevOnSale = false;
     for (const row of chronological) {
       const disc = Number(row.discount_percent) || 0;
@@ -518,7 +549,7 @@ export default function PriceHistory() {
     const savingsVsHighest = Math.max(0, highest - latest);
 
     const saleRate = Math.round((saleCount / chronological.length) * 100);
-    let verdict;
+    let verdict: { tone: "emerald" | "cyan" | "amber" | "slate"; badge: string; detail: string };
     if (latest <= lowest && latestDiscount > 0) {
       verdict = {
         tone: "emerald",
@@ -588,7 +619,7 @@ export default function PriceHistory() {
             <div className="w-full sm:w-[200px]">
               <Select
                 value={selectedRegionCurrency}
-                onChange={(val) => { setSelectedRegionCurrency(val); setSelectedProductId(""); setPage(1); }}
+                onChange={(val) => { setSelectedRegionCurrency(String(val)); setSelectedProductId(""); setPage(1); }}
                 ariaLabel={t.phRegionLabel}
                 options={regionCurrencyOptions}
               />
@@ -596,7 +627,7 @@ export default function PriceHistory() {
             <div className="w-full sm:w-[300px] lg:w-[340px]">
               <Select
                 value={activeProductId}
-                onChange={(val) => { setSelectedProductId(val); setPage(1); }}
+                onChange={(val) => { setSelectedProductId(String(val)); setPage(1); }}
                 searchable
                 searchPlaceholder={lang === "hi" ? "गेम या एडिशन खोजें..." : "Search game or edition..."}
                 ariaLabel={t.phGameLabel}

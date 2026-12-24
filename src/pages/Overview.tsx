@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import gsap from "gsap";
 import {
   AnimatedPrice,
@@ -20,19 +20,87 @@ import {
 } from "../services/games";
 import { formatMoney, formatShortDate, getMyPriceHistory } from "../services/stores";
 import { getMyRegionalPreference } from "../services/regions";
+import type { TrackedGame } from "../types/domain";
+
+interface PriceHistoryRow {
+  id: string;
+  price: number;
+  original_price: number | null;
+  discount_percent: number | null;
+  currency: string;
+  recorded_at: string;
+  store_product?: {
+    id?: string;
+    store?: string;
+    region_code?: string | null;
+    steam_package_id?: number | null;
+    product_title?: string | null;
+    edition?: string | null;
+    game?: { id?: string; title?: string | null; cover_image_url?: string | null } | null;
+  } | null;
+}
+
+interface EpicFreeItem {
+  id: string;
+  title: string;
+  storeUrl?: string;
+  coverImageUrl?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  originalPrice?: number | null;
+  currency?: string;
+}
+
+interface CompareStoreOffer {
+  id: string | number;
+  title: string;
+  storeUrl?: string;
+  currentPrice?: number | null;
+  discountPercent?: number | null;
+  currency?: string;
+}
+
+interface CompareSteamEdition {
+  id: string;
+  label: string;
+  currentPrice?: number | null;
+  currency?: string;
+}
+
+interface CompareResult {
+  query: string;
+  steamError: string | null;
+  epicError: string | null;
+  xboxError: string | null;
+  psError: string | null;
+  steam: {
+    title: string;
+    coverImageUrl?: string | null;
+    regionCode: string;
+    currency: string;
+    editions: CompareSteamEdition[];
+    storeUrl?: string;
+  } | null;
+  epic: { regionCode: string; games: CompareStoreOffer[] };
+  xbox: { regionCode: string; games: CompareStoreOffer[] };
+  ps: { regionCode: string; personalized: boolean; games: CompareStoreOffer[] };
+}
 
 const OVERVIEW_PAGE_SIZE = 6;
 
 export default function Overview() {
   const { t, lang } = useLanguage();
-  const pageRef = useRef(null);
-  const [trackedGames, setTrackedGames] = useState([]);
-  const [history, setHistory] = useState([]);
-  const [epicDeals, setEpicDeals] = useState({ currentFree: [], upcomingFree: [] });
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const [trackedGames, setTrackedGames] = useState<TrackedGame[]>([]);
+  const [history, setHistory] = useState<PriceHistoryRow[]>([]);
+  const [epicDeals, setEpicDeals] = useState<{ currentFree: EpicFreeItem[]; upcomingFree: EpicFreeItem[] }>({
+    currentFree: [],
+    upcomingFree: [],
+  });
   const [userRegion, setUserRegion] = useState("IN");
   const [compareQuery, setCompareQuery] = useState("");
   const [comparing, setComparing] = useState(false);
-  const [compareResult, setCompareResult] = useState(null);
+  const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
   const [compareError, setCompareError] = useState("");
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -40,8 +108,8 @@ export default function Overview() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      getMyTrackedGames().catch(() => []),
-      getMyPriceHistory(100).catch(() => []),
+      getMyTrackedGames().catch(() => [] as TrackedGame[]),
+      getMyPriceHistory(100).catch(() => [] as PriceHistoryRow[]),
       getMyRegionalPreference()
         .then((pref) => {
           const cc = pref?.regionCode || "IN";
@@ -54,10 +122,10 @@ export default function Overview() {
       .then(([gamesRows, historyRows, epicPayload]) => {
         if (!active) return;
         setTrackedGames(gamesRows);
-        setHistory(historyRows);
+        setHistory(historyRows as unknown as PriceHistoryRow[]);
         setEpicDeals({
-          currentFree: epicPayload?.currentFree || [],
-          upcomingFree: epicPayload?.upcomingFree || [],
+          currentFree: (epicPayload?.currentFree || []) as EpicFreeItem[],
+          upcomingFree: (epicPayload?.upcomingFree || []) as EpicFreeItem[],
         });
       })
       .finally(() => {
@@ -66,7 +134,7 @@ export default function Overview() {
     return () => { active = false; };
   }, []);
 
-  async function handleCompareStores(event) {
+  async function handleCompareStores(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const q = compareQuery.trim();
     if (q.length < 2) {
@@ -94,8 +162,13 @@ export default function Overview() {
       }
 
       const steamCandidates = (steamSearchRes?.games || []).slice(0, 3);
-      let steamDetails = null;
-      let matchedSteam = null;
+      let steamDetails: {
+        game?: { title?: string; coverImageUrl?: string };
+        regionCode?: string;
+        currency?: string;
+        editions?: CompareSteamEdition[];
+      } | null = null;
+      let matchedSteam: { steamAppId?: string | number; title?: string; coverImageUrl?: string; storeUrl?: string } | null = null;
       for (const candidate of steamCandidates) {
         if (!candidate?.steamAppId) continue;
         const detRes = await fetch(
@@ -114,9 +187,9 @@ export default function Overview() {
         epicError: !epicRes.ok ? epicSearchRes?.error || "Epic search timed out." : null,
         xboxError: !xboxRes.ok ? xboxSearchRes?.error || "Xbox search timed out." : null,
         psError: !psRes.ok ? psSearchRes?.error || "PlayStation search timed out." : null,
-        steam: steamDetails
+        steam: steamDetails && matchedSteam
           ? {
-              title: steamDetails.game?.title || matchedSteam.title,
+              title: steamDetails.game?.title || matchedSteam.title || "",
               coverImageUrl: steamDetails.game?.coverImageUrl || matchedSteam.coverImageUrl,
               regionCode: steamDetails.regionCode || userRegion,
               currency: steamDetails.currency || "INR",
@@ -139,14 +212,14 @@ export default function Overview() {
         },
       });
     } catch (err) {
-      setCompareError(err?.message || "Unable to compare storefronts right now.");
+      setCompareError(err instanceof Error ? err.message : "Unable to compare storefronts right now.");
     } finally {
       setComparing(false);
     }
   }
 
   const latestByProductKey = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, PriceHistoryRow>();
     for (const row of history) {
       const sp = row.store_product;
       if (!sp?.game?.id) continue;
@@ -157,8 +230,8 @@ export default function Overview() {
   }, [history]);
 
   const liveDealsFeed = useMemo(() => {
-    const seen = new Set();
-    const list = [];
+    const seen = new Set<string>();
+    const list: PriceHistoryRow[] = [];
     for (const row of history) {
       const sp = row.store_product;
       if (!sp?.id || seen.has(sp.id) || Number(row.discount_percent) <= 0) continue;
@@ -181,7 +254,7 @@ export default function Overview() {
     let psOnly = 0;
     let multiStore = 0;
     let totalRules = 0;
-    const regionSet = new Set();
+    const regionSet = new Set<string>();
 
     for (const g of trackedGames) {
       const hasSteam = g.rules.some((r) => r.store === "steam" || r.store === "both");
@@ -198,7 +271,7 @@ export default function Overview() {
       regionSet.add(String(g.gmgRegionCode || "IN").toUpperCase());
     }
 
-    const onSaleIds = new Set();
+    const onSaleIds = new Set<string>();
     let bestDiscount = 0;
     for (const row of history) {
       const disc = Number(row.discount_percent) || 0;
@@ -298,13 +371,13 @@ export default function Overview() {
             <div>
               <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">{t.statTracked}</p>
               <p className="font-mono-num mt-1 text-2xl font-bold text-[var(--gp-text)]">
-                {loading ? "…" : <CountUpNumber value={trackedGames.length} padZero={2} />}
+                {loading ? "…" : <CountUpNumber value={trackedGames.length} pad={2} />}
               </p>
             </div>
             <div>
               <p className="font-mono-num text-[10px] uppercase tracking-wider text-[var(--gp-muted)]">{t.statAlerts}</p>
               <p className="font-mono-num mt-1 text-2xl font-bold text-[var(--gp-accent)]">
-                {loading ? "…" : <CountUpNumber value={activeRulesCount} padZero={2} />}
+                {loading ? "…" : <CountUpNumber value={activeRulesCount} pad={2} />}
               </p>
             </div>
             <div>
@@ -380,7 +453,7 @@ export default function Overview() {
         </TiltCard>
       </section>
 
-      {/* PERSONAL GAMING STATS STRIP (computed from real tracked games + history) */}
+      {/* PERSONAL GAMING STATS STRIP */}
       <section aria-label="Personal gaming stats" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4">
           <p className="font-mono-num text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--gp-muted)]">
@@ -574,7 +647,7 @@ export default function Overview() {
                     {item.title}
                   </h3>
                   <p className="font-mono-num text-[11px] text-[var(--gp-muted)]">
-                    {item.originalPrice > 0 ? (
+                    {(item.originalPrice ?? 0) > 0 ? (
                       <>
                         Was <span className="line-through">{formatMoney(item.originalPrice, item.currency)}</span> ·{" "}
                       </>
@@ -692,7 +765,7 @@ export default function Overview() {
                       <span className="truncate text-[var(--gp-text-soft)]">{ed.label}</span>
                       <span className="shrink-0 font-mono-num font-bold text-[var(--gp-accent)]">
                         {ed.currentPrice !== null && ed.currentPrice !== undefined
-                          ? formatMoney(ed.currentPrice, ed.currency || compareResult.steam.currency)
+                          ? formatMoney(ed.currentPrice, ed.currency || compareResult.steam!.currency)
                           : "Unlisted"}
                       </span>
                     </div>
@@ -723,7 +796,7 @@ export default function Overview() {
                     >
                       <span className="truncate text-[var(--gp-text-soft)]">{g.title}</span>
                       <span className="flex shrink-0 items-center gap-1.5 font-mono-num font-bold text-cyan-300">
-                        {g.discountPercent > 0 && (
+                        {(g.discountPercent ?? 0) > 0 && (
                           <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
                             -{g.discountPercent}%
                           </span>
@@ -758,7 +831,7 @@ export default function Overview() {
                     >
                       <span className="truncate text-[var(--gp-text-soft)]">{g.title}</span>
                       <span className="flex shrink-0 items-center gap-1.5 font-mono-num font-bold text-emerald-300">
-                        {g.discountPercent > 0 && (
+                        {(g.discountPercent ?? 0) > 0 && (
                           <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
                             -{g.discountPercent}%
                           </span>
@@ -812,7 +885,7 @@ export default function Overview() {
                     >
                       <span className="truncate text-[var(--gp-text-soft)]">{g.title}</span>
                       <span className="flex shrink-0 items-center gap-1.5 font-mono-num font-bold text-indigo-300">
-                        {g.discountPercent > 0 && (
+                        {(g.discountPercent ?? 0) > 0 && (
                           <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
                             -{g.discountPercent}%
                           </span>

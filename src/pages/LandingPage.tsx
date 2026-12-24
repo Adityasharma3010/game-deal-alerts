@@ -111,7 +111,68 @@ const ROADMAP_DECK = [
   },
 ];
 
-const TIMEZONE_TO_REGION = {
+import type { Session } from "@supabase/supabase-js";
+
+interface DealCardItem {
+  id: string;
+  store: string;
+  title: string;
+  coverImageUrl?: string | null;
+  currentPrice?: number | null;
+  originalPrice?: number | null;
+  discountPercent?: number;
+  currency?: string;
+  storeUrl?: string;
+  isFreeDrop?: boolean;
+  steamAppId?: string | number;
+}
+
+interface SubscriptionGameItem {
+  id?: string;
+  title: string;
+  coverImageUrl?: string | null;
+  storeUrl?: string;
+  platform?: string;
+  addedDate?: string | null;
+  leavingDate?: string | null;
+  leaveDate?: string | null;
+  note?: string | null;
+  dateLabel?: string | null;
+  platforms?: string | null;
+  url?: string | null;
+  badge?: string | null;
+  tier?: string | null;
+  originalPrice?: number | null;
+  currency?: string;
+}
+
+interface FreeGameItem {
+  id?: string;
+  title: string;
+  coverImageUrl?: string | null;
+  originalPrice?: number | null;
+  currency?: string;
+  storeUrl?: string;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+interface PublicCommunityDeal {
+  id: string;
+  title: string;
+  store: string;
+  region_code: string;
+  currency: string;
+  price: number;
+  original_price: number | null;
+  discount_percent: number;
+  deal_url: string;
+  note: string | null;
+  created_at: string;
+  voteCount: number;
+}
+
+const TIMEZONE_TO_REGION: Record<string, string> = {
   "Asia/Kolkata": "IN",
   "Asia/Calcutta": "IN",
   "America/New_York": "US",
@@ -124,7 +185,7 @@ const TIMEZONE_TO_REGION = {
   "Australia/Sydney": "AU",
 };
 
-const LANG_TO_REGION = {
+const LANG_TO_REGION: Record<string, string> = {
   "en-IN": "IN",
   "hi-IN": "IN",
   "en-GB": "GB",
@@ -146,7 +207,7 @@ function detectDefaultRegion() {
   return "IN";
 }
 
-function formatMoney(amount, currency = "INR") {
+function formatMoney(amount: number | string | null | undefined, currency = "INR"): string {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return "—";
   if (Number(amount) === 0) return "FREE";
   try {
@@ -160,15 +221,15 @@ function formatMoney(amount, currency = "INR") {
   }
 }
 
-export default function LandingPage({ session }) {
+export default function LandingPage({ session }: { session: Session | null }) {
   const { lang } = useLanguage();
-  const rootRef = useRef(null);
-  const lenisRef = useRef(null);
-  const heroDeckRef = useRef(null);
-  const portalRef = useRef(null);
-  const tourSectionRef = useRef(null);
-  const tourTrackRef = useRef(null);
-  const ctaRef = useRef(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
+  const heroDeckRef = useRef<HTMLDivElement | null>(null);
+  const portalRef = useRef<HTMLDivElement | null>(null);
+  const tourSectionRef = useRef<HTMLElement | null>(null);
+  const tourTrackRef = useRef<HTMLDivElement | null>(null);
+  const ctaRef = useRef<HTMLDivElement | null>(null);
   const userSelectedRegionRef = useRef(false);
 
   const [detectedRegion, setDetectedRegion] = useState(detectDefaultRegion);
@@ -178,7 +239,7 @@ export default function LandingPage({ session }) {
   const [activeAlertId, setActiveAlertId] = useState("target");
   const [intelRange, setIntelRange] = useState("90D");
 
-  const selectRegion = useCallback((cc) => {
+  const selectRegion = useCallback((cc: string) => {
     userSelectedRegionRef.current = true;
     setRegion(cc);
   }, []);
@@ -199,26 +260,44 @@ export default function LandingPage({ session }) {
   }, []);
 
   // Live Steam + Epic + Xbox data
-  const [steamDeals, setSteamDeals] = useState([]);
-  const [epicDeals, setEpicDeals] = useState([]);
-  const [xboxDeals, setXboxDeals] = useState([]);
-  const [psDeals, setPsDeals] = useState([]);
-  const [psPlusMonthly, setPsPlusMonthly] = useState({ monthLabel: null, announcementUrl: null, games: [], catalog: [], catalogMonthLabel: null, catalogUrl: null });
-  const [xboxGamePass, setXboxGamePass] = useState({ monthLabel: null, announcementUrl: null, games: [], leaving: [] });
+  const [steamDeals, setSteamDeals] = useState<DealCardItem[]>([]);
+  const [epicDeals, setEpicDeals] = useState<DealCardItem[]>([]);
+  const [xboxDeals, setXboxDeals] = useState<DealCardItem[]>([]);
+  const [psDeals, setPsDeals] = useState<DealCardItem[]>([]);
+  const [psPlusMonthly, setPsPlusMonthly] = useState<{
+    monthLabel: string | null;
+    announcementUrl: string | null;
+    games: SubscriptionGameItem[];
+    catalog: SubscriptionGameItem[];
+    catalogMonthLabel: string | null;
+    catalogUrl: string | null;
+  }>({ monthLabel: null, announcementUrl: null, games: [], catalog: [], catalogMonthLabel: null, catalogUrl: null });
+  const [xboxGamePass, setXboxGamePass] = useState<{
+    monthLabel: string | null;
+    announcementUrl: string | null;
+    games: SubscriptionGameItem[];
+    leaving: SubscriptionGameItem[];
+  }>({ monthLabel: null, announcementUrl: null, games: [], leaving: [] });
   const [gpPaused, setGpPaused] = useState(false);
   const [psPaused, setPsPaused] = useState(false);
-  const [steamFreeGames, setSteamFreeGames] = useState([]);
-  const [communityDeals, setCommunityDeals] = useState([]);
-  const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
-  const [loadedRegion, setLoadedRegion] = useState(null);
+  const [steamFreeGames, setSteamFreeGames] = useState<FreeGameItem[]>([]);
+  const [communityDeals, setCommunityDeals] = useState<PublicCommunityDeal[]>([]);
+  const [epicFree, setEpicFree] = useState<{ freeNow: FreeGameItem[]; upcoming: FreeGameItem[] }>({ freeNow: [], upcoming: [] });
+  const [loadedRegion, setLoadedRegion] = useState<string | null>(null);
   const loadingFeed = loadedRegion !== region;
 
   // Interactive Steam vs Epic vs Xbox Compare
   const [compareQuery, setCompareQuery] = useState("Cyberpunk 2077");
   const [compareInput, setCompareInput] = useState("Cyberpunk 2077");
-  const [compareData, setCompareData] = useState({ steam: [], epic: [], xbox: [], ps: [], loading: true });
+  const [compareData, setCompareData] = useState<{
+    steam: DealCardItem[];
+    epic: DealCardItem[];
+    xbox: DealCardItem[];
+    ps: DealCardItem[];
+    loading: boolean;
+  }>({ steam: [], epic: [], xbox: [], ps: [], loading: true });
 
-  const regionInfo = useMemo(() => getRegion(region) || getRegion("IN"), [region]);
+  const regionInfo = useMemo(() => getRegion(region) || getRegion("IN")!, [region]);
 
   const heroRegionPills = useMemo(() => {
     if (HERO_REGIONS.includes(region)) return HERO_REGIONS;
@@ -245,7 +324,7 @@ export default function LandingPage({ session }) {
     });
     lenisRef.current = lenis;
     lenis.on("scroll", ScrollTrigger.update);
-    const tick = (time) => {
+    const tick = (time: number) => {
       lenis.raf(time * 1000);
     };
     gsap.ticker.add(tick);
@@ -277,9 +356,9 @@ export default function LandingPage({ session }) {
         }
         const ranked = dealsRes.data
           .map((d) => ({ ...d, voteCount: counts.get(d.id) || 0 }))
-          .sort((a, b) => b.voteCount - a.voteCount || new Date(b.created_at) - new Date(a.created_at))
+          .sort((a, b) => b.voteCount - a.voteCount || new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
           .slice(0, 6);
-        setCommunityDeals(ranked);
+        setCommunityDeals(ranked as PublicCommunityDeal[]);
       })
       .catch(() => { /* keep landing page clean if unavailable */ });
     return () => { active = false; };
@@ -380,16 +459,16 @@ export default function LandingPage({ session }) {
       ([steamJson, freeJson, epicList, xboxList, psJson, psMonthlyJson, gamePassJson, steamFreeJson]) => {
       if (controller.signal.aborted) return;
       setSteamDeals(
-        (steamJson?.deals || []).slice(0, 6).map((d) => ({
-          id: d.id || `steam-${d.steamAppId}`,
+        (steamJson?.deals || []).slice(0, 6).map((d: Record<string, unknown>) => ({
+          id: String(d.id || `steam-${d.steamAppId}`),
           store: "steam",
-          title: d.title || d.name || "Steam Deal",
-          coverImageUrl: d.headerImage || d.coverImageUrl,
-          currentPrice: d.price ?? d.finalPrice ?? d.currentPrice ?? null,
-          originalPrice: d.originalPrice ?? null,
-          discountPercent: d.discountPercent || 0,
-          currency: d.currency || regionInfo.currency,
-          storeUrl: d.url || d.storeUrl || `https://store.steampowered.com/app/${d.steamAppId}/`,
+          title: String(d.title || d.name || "Steam Deal"),
+          coverImageUrl: (d.headerImage || d.coverImageUrl) as string | null,
+          currentPrice: (d.price ?? d.finalPrice ?? d.currentPrice ?? null) as number | null,
+          originalPrice: (d.originalPrice ?? null) as number | null,
+          discountPercent: Number(d.discountPercent) || 0,
+          currency: String(d.currency || regionInfo.currency),
+          storeUrl: String(d.url || d.storeUrl || `https://store.steampowered.com/app/${d.steamAppId}/`),
         })),
       );
       setEpicFree({
@@ -397,7 +476,7 @@ export default function LandingPage({ session }) {
         upcoming: freeJson?.upcomingFree || freeJson?.upcoming || [],
       });
       setEpicDeals(
-        epicList.filter(Boolean).map((g) => ({
+        epicList.filter(Boolean).map((g: DealCardItem) => ({
           id: `epic-${g.id}`,
           store: "epic",
           title: g.title,
@@ -410,7 +489,7 @@ export default function LandingPage({ session }) {
         })),
       );
       setXboxDeals(
-        xboxList.filter(Boolean).map((g) => ({
+        xboxList.filter(Boolean).map((g: DealCardItem) => ({
           id: `xbox-${g.id}`,
           store: "xbox",
           title: g.title,
@@ -423,7 +502,7 @@ export default function LandingPage({ session }) {
         })),
       );
       setPsDeals(
-        (psJson?.games || []).map((g) => ({
+        (psJson?.games || []).map((g: DealCardItem) => ({
           id: `ps-${g.id}`,
           store: "ps",
           title: g.title,
@@ -515,7 +594,7 @@ export default function LandingPage({ session }) {
     return () => controller.abort();
   }, [compareQuery, region, regionInfo.currency]);
 
-  const triggerCompare = useCallback((term) => {
+  const triggerCompare = useCallback((term: string) => {
     const clean = String(term || "").trim();
     if (clean.length < 2) return;
     setCompareData((prev) => ({ ...prev, loading: true }));
@@ -639,7 +718,7 @@ export default function LandingPage({ session }) {
       });
 
       // Leonida Watermark Numerals Parallax Scrub
-      gsap.utils.toArray(".lp-watermark").forEach((el) => {
+      gsap.utils.toArray<HTMLElement>(".lp-watermark").forEach((el) => {
         gsap.fromTo(
           el,
           { yPercent: -22 },
@@ -657,7 +736,7 @@ export default function LandingPage({ session }) {
       });
 
       // Leonida Inner-Image Zoom-Scrub inside Masked Frames
-      gsap.utils.toArray(".lp-leonida-img").forEach((img) => {
+      gsap.utils.toArray<HTMLElement>(".lp-leonida-img").forEach((img) => {
         gsap.fromTo(
           img,
           { scale: 1.24 },
@@ -778,7 +857,7 @@ export default function LandingPage({ session }) {
         },
       });
 
-      const sparkPath = rootRef.current.querySelector(".lp-sparkline-path");
+      const sparkPath = rootRef.current?.querySelector<SVGGeometryElement>(".lp-sparkline-path");
       if (sparkPath && typeof sparkPath.getTotalLength === "function") {
         const len = sparkPath.getTotalLength();
         gsap.set(sparkPath, { strokeDasharray: len, strokeDashoffset: len });
@@ -863,7 +942,7 @@ export default function LandingPage({ session }) {
     }
   }, [loadingFeed]);
 
-  const scrollToSection = useCallback((e, selector) => {
+  const scrollToSection = useCallback((e: React.MouseEvent<HTMLElement>, selector: string) => {
     e.preventDefault();
     if (lenisRef.current) {
       lenisRef.current.scrollTo(selector, { offset: -68, duration: 1.25 });
@@ -874,7 +953,7 @@ export default function LandingPage({ session }) {
   }, []);
 
   // Zero-warning 3D mouse-tilt handlers using event.currentTarget
-  const handleTiltMove = (e) => {
+  const handleTiltMove = (e: React.MouseEvent<HTMLElement>) => {
     const el = e.currentTarget;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -890,7 +969,7 @@ export default function LandingPage({ session }) {
     });
   };
 
-  const handleTiltLeave = (e) => {
+  const handleTiltLeave = (e: React.MouseEvent<HTMLElement>) => {
     const el = e.currentTarget;
     if (!el) return;
     gsap.to(el, {
@@ -1138,7 +1217,7 @@ export default function LandingPage({ session }) {
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        {g.discountPercent > 0 && (
+                        {(g.discountPercent ?? 0) > 0 && (
                           <span
                             className={`rounded-md px-2 py-0.5 font-mono-num text-[11px] font-extrabold ${
                               g.store === "epic"
@@ -1454,7 +1533,7 @@ export default function LandingPage({ session }) {
                           <span className="lp-store-pill lp-store-pill--live">FREE DROP</span>
                         )}
                       </div>
-                      {deal.discountPercent > 0 && (
+                      {(deal.discountPercent ?? 0) > 0 && (
                         <span className="absolute top-3 right-3 rounded-lg bg-[#00ff88] px-2.5 py-1 font-mono-num text-xs font-extrabold text-[#041019]">
                           -{deal.discountPercent}%
                         </span>
@@ -1470,7 +1549,7 @@ export default function LandingPage({ session }) {
                           <span className="font-mono-num text-lg font-extrabold text-[var(--gp-accent)]">
                             {formatMoney(deal.currentPrice, deal.currency)}
                           </span>
-                          {deal.originalPrice && deal.originalPrice > deal.currentPrice && (
+                          {deal.originalPrice != null && deal.currentPrice != null && deal.originalPrice > deal.currentPrice && (
                             <span className="font-mono-num text-xs text-[var(--gp-muted)] line-through">
                               {formatMoney(deal.originalPrice, deal.currency)}
                             </span>

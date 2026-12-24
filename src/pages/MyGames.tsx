@@ -32,12 +32,79 @@ import { TiltCard, TypewriterText } from "../components/MotionPrimitives";
 import { useLanguage } from "../context/LanguageContext";
 import { localizeGameTitle } from "../i18n/translations";
 
-const GAMES_PAGE_SIZE = 6;
-const mediaCache = new Map();
-const themeCache = new Map();
+import type { TrackedAlertRule, TrackedGame, Wishlist } from "../types/domain";
+import type { LanguageCode } from "../i18n/translations";
 
-function ThemeAudioPlayer({ src, playing, shouldLoop = true, onBlocked, onPlayingChange, onEnded, onError }) {
-  const audioRef = useRef(null);
+interface TrailerItem {
+  hlsUrl?: string | null;
+  trailerUrl?: string | null;
+  trailerPoster?: string | null;
+}
+
+interface MediaPayload {
+  trailers?: TrailerItem[];
+  hlsUrl?: string | null;
+  trailerUrl?: string | null;
+  trailerPoster?: string | null;
+  screenshots?: string[];
+  epicUrl?: string | null;
+}
+
+interface ThemeTrack {
+  previewUrl?: string | null;
+  trackName?: string | null;
+  artistName?: string | null;
+}
+
+interface ThemePayload {
+  tracks?: ThemeTrack[];
+  previewUrl?: string | null;
+  trackName?: string | null;
+  artistName?: string | null;
+}
+
+interface PriceSnapshot {
+  id: string;
+  price: number;
+  original_price: number | null;
+  discount_percent: number | null;
+  currency: string;
+  recorded_at: string;
+  store_product?: {
+    id?: string;
+    store?: string;
+    region_code?: string | null;
+    steam_package_id?: number | null;
+    product_url?: string | null;
+    product_title?: string | null;
+    edition?: string | null;
+    last_checked_at?: string | null;
+    game?: { id?: string; title?: string | null; cover_image_url?: string | null } | null;
+  } | null;
+}
+
+const GAMES_PAGE_SIZE = 6;
+const mediaCache = new Map<string, MediaPayload>();
+const themeCache = new Map<string, ThemePayload>();
+
+function ThemeAudioPlayer({
+  src,
+  playing,
+  shouldLoop = true,
+  onBlocked,
+  onPlayingChange,
+  onEnded,
+  onError,
+}: {
+  src?: string | null;
+  playing: boolean;
+  shouldLoop?: boolean;
+  onBlocked?: (blocked: boolean) => void;
+  onPlayingChange?: (playing: boolean) => void;
+  onEnded?: () => void;
+  onError?: () => void;
+}) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -49,7 +116,7 @@ function ThemeAudioPlayer({ src, playing, shouldLoop = true, onBlocked, onPlayin
       audio.volume = 0.35;
       const promise = audio.play();
       if (promise?.catch) {
-        promise.catch((err) => {
+        promise.catch((err: { name?: string }) => {
           onPlayingChange?.(false);
           if (err?.name === "NotAllowedError") onBlocked?.(true);
         });
@@ -82,13 +149,27 @@ function ThemeAudioPlayer({ src, playing, shouldLoop = true, onBlocked, onPlayin
   );
 }
 
-function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = true, onBlocked }) {
-  const videoRef = useRef(null);
+function SteamTrailerVideo({
+  trailers,
+  hlsUrl,
+  trailerUrl,
+  poster,
+  soundOn = true,
+  onBlocked,
+}: {
+  trailers?: TrailerItem[];
+  hlsUrl?: string | null;
+  trailerUrl?: string | null;
+  poster?: string | null;
+  soundOn?: boolean;
+  onBlocked?: (blocked: boolean) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const soundOnRef = useRef(soundOn);
   const onBlockedRef = useRef(onBlocked);
   const [trailerIdx, setTrailerIdx] = useState(0);
 
-  const list = trailers?.length
+  const list: TrailerItem[] = trailers?.length
     ? trailers
     : hlsUrl || trailerUrl
       ? [{ hlsUrl, trailerUrl, trailerPoster: poster }]
@@ -101,7 +182,7 @@ function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = tru
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return undefined;
-    let hls;
+    let hls: Hls | undefined;
 
     const startPlayback = async () => {
       const wantSound = soundOnRef.current;
@@ -110,7 +191,7 @@ function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = tru
       try {
         await video.play();
       } catch (err) {
-        if (wantSound && err?.name === "NotAllowedError") {
+        if (wantSound && (err as { name?: string })?.name === "NotAllowedError") {
           onBlockedRef.current?.(true);
         }
         // Only fall back to muted playback when unmuted play was rejected;
@@ -151,7 +232,7 @@ function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = tru
     video.volume = 0.32;
     video.muted = !soundOn;
     if (soundOn) {
-      video.play().catch((err) => {
+      video.play().catch((err: { name?: string }) => {
         if (err?.name === "NotAllowedError") {
           onBlocked?.(true);
           video.muted = true;
@@ -185,7 +266,7 @@ function SteamTrailerVideo({ trailers, hlsUrl, trailerUrl, poster, soundOn = tru
   );
 }
 
-function formatRelativeTime(iso) {
+function formatRelativeTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const diffMs = Date.now() - new Date(iso).getTime();
   if (!Number.isFinite(diffMs) || diffMs < 0) return null;
@@ -209,8 +290,19 @@ function GameCard({
   removing,
   togglingPause,
   lang = "en",
+}: {
+  game: TrackedGame;
+  snapshot: PriceSnapshot | null;
+  wishlists?: Wishlist[];
+  onAssignWishlist?: (trackedId: string, nextWishlistId: string | null) => void | Promise<void>;
+  onEdit: (game: TrackedGame) => void;
+  onRemove: (game: TrackedGame, element: HTMLElement | null) => void;
+  onTogglePause?: (game: TrackedGame, pause: boolean) => void | Promise<void>;
+  removing: boolean;
+  togglingPause: boolean;
+  lang?: LanguageCode;
 }) {
-  const cardRef = useRef(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [ostMuted, setOstMuted] = useState(false);
@@ -228,13 +320,13 @@ function GameCard({
   const mediaMode = activeMediaStores.length > 1 ? "multi" : activeMediaStores[0] || "steam";
   const mediaCacheKey = `${mediaMode}:${game.steamAppId || game.title}`;
 
-  const [media, setMedia] = useState(() => mediaCache.get(mediaCacheKey) || null);
-  const [themeAudio, setThemeAudio] = useState(() => (game.title ? themeCache.get(game.title) || null : null));
+  const [media, setMedia] = useState<MediaPayload | null>(() => mediaCache.get(mediaCacheKey) || null);
+  const [themeAudio, setThemeAudio] = useState<ThemePayload | null>(() => (game.title ? themeCache.get(game.title) || null : null));
   const [shotIdx, setShotIdx] = useState(0);
   const [ostTrackIdx, setOstTrackIdx] = useState(0);
   const [ostActuallyPlaying, setOstActuallyPlaying] = useState(false);
 
-  const ostTracks = themeAudio?.tracks?.length
+  const ostTracks: ThemeTrack[] = themeAudio?.tracks?.length
     ? themeAudio.tracks
     : themeAudio?.previewUrl
       ? [{ previewUrl: themeAudio.previewUrl, trackName: themeAudio.trackName, artistName: themeAudio.artistName }]
@@ -250,7 +342,7 @@ function GameCard({
     return () => window.removeEventListener("gp-audio-unlock", onUnlock);
   }, []);
 
-  const handleAudioBlocked = useCallback((blocked) => {
+  const handleAudioBlocked = useCallback((blocked: boolean) => {
     setAudioBlocked(blocked);
     if (blocked) {
       window.dispatchEvent(new CustomEvent("gp-audio-blocked"));
@@ -317,7 +409,7 @@ function GameCard({
           )
         : Promise.reject(new Error("no-ps-title"));
 
-    const ensureNonEmpty = (promise) =>
+    const ensureNonEmpty = (promise: Promise<MediaPayload>) =>
       promise.then((p) =>
         p?.hlsUrl || p?.trailerUrl || p?.screenshots?.length ? p : Promise.reject(new Error("empty")),
       );
@@ -366,7 +458,7 @@ function GameCard({
     const hasTrailer = Boolean(media?.hlsUrl || media?.trailerUrl);
     if (!hovered || hasTrailer || !media?.screenshots?.length) return undefined;
     const timer = setInterval(() => {
-      setShotIdx((prev) => (prev + 1) % media.screenshots.length);
+      setShotIdx((prev) => (prev + 1) % (media.screenshots?.length || 1));
     }, 2000);
     return () => clearInterval(timer);
   }, [hovered, media]);
@@ -377,7 +469,7 @@ function GameCard({
     )
     .join("|");
   const activeRules = (() => {
-    const byType = new Map();
+    const byType = new Map<string, TrackedAlertRule>();
     for (const rule of game.rules) {
       if (!rule.enabled) continue;
       const existing = byType.get(rule.type);
@@ -402,7 +494,7 @@ function GameCard({
         ? activeStores.join(" + ")
         : "STEAM";
   const isActive = formatAlertStatus(game.rules) === "Active";
-  const price = (value, currency = "INR") =>
+  const price = (value: number | string | null | undefined, currency = "INR") =>
     new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency,
@@ -458,7 +550,7 @@ function GameCard({
 
   // Keep hover effects in GSAP instead of mixing CSS transform transitions
   // with image scaling. The artwork never scales outside its hero container.
-  const animateHover = (hovered) => {
+  const animateHover = (hovered: boolean) => {
     const card = cardRef.current;
     if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       return;
@@ -522,7 +614,7 @@ function GameCard({
     }
   };
 
-  const thresholdLabel = (rule) => {
+  const thresholdLabel = (rule: TrackedAlertRule) => {
     if (rule.type === "target_price")
       return `TARGET ${price(rule.targetPrice, rule.currency || "INR")}`;
     if (rule.type === "minimum_discount")
@@ -584,7 +676,7 @@ function GameCard({
         )}
 
         {/* Hover Steam HLS / MP4 Trailer Video (with background theme audio when unblocked) */}
-        {hovered && (media?.trailers?.length > 0 || media?.hlsUrl || media?.trailerUrl) && (
+        {hovered && media && (Boolean(media.trailers?.length) || media.hlsUrl || media.trailerUrl) && (
           <SteamTrailerVideo
             trailers={media.trailers}
             hlsUrl={media.hlsUrl}
@@ -650,7 +742,7 @@ function GameCard({
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--gp-accent-2)]" />
                 OST
               </span>
-            ) : hovered && (media?.hlsUrl || media?.trailerUrl || media?.screenshots?.length > 0) ? (
+            ) : hovered && (media?.hlsUrl || media?.trailerUrl || (media?.screenshots?.length ?? 0) > 0) ? (
               <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--gp-accent)] bg-black/85 px-2.5 py-0.5 font-mono-num text-[9px] font-bold uppercase tracking-wider text-[var(--gp-accent)] backdrop-blur-md">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--gp-accent-2)]" />
                 {media?.hlsUrl || media?.trailerUrl ? (lang === "hi" ? "ट्रेलर" : "TRAILER") : (lang === "hi" ? "प्रीव्यू" : "PREVIEW")}
@@ -919,16 +1011,16 @@ function GameCard({
 
 export default function MyGames() {
   const { t, lang } = useLanguage();
-  const [games, setGames] = useState([]);
-  const [priceSnapshots, setPriceSnapshots] = useState([]);
-  const [togglingPauseId, setTogglingPauseId] = useState(null);
+  const [games, setGames] = useState<TrackedGame[]>([]);
+  const [priceSnapshots, setPriceSnapshots] = useState<PriceSnapshot[]>([]);
+  const [togglingPauseId, setTogglingPauseId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showAddGame, setShowAddGame] = useState(false);
   const [savingAddGame, setSavingAddGame] = useState(false);
-  const [editingGame, setEditingGame] = useState(null);
-  const [removingId, setRemovingId] = useState(null);
-  const [confirmGame, setConfirmGame] = useState(null);
+  const [editingGame, setEditingGame] = useState<TrackedGame | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [confirmGame, setConfirmGame] = useState<{ game: TrackedGame; element: HTMLElement | null } | null>(null);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -962,7 +1054,7 @@ export default function MyGames() {
       );
       silent.volume = 0.01;
       silent.play().catch(() => {});
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         const ctx = new AudioCtx();
         ctx.resume().catch(() => {});
@@ -977,16 +1069,16 @@ export default function MyGames() {
     setAudioPromptVisible(false);
   }, []);
   const refreshInFlightRef = useRef(false);
-  const headingRef = useRef(null);
-  const gamesGridRef = useRef(null);
-  const noticeRef = useRef(null);
-  const actionErrorRef = useRef(null);
+  const headingRef = useRef<HTMLElement | null>(null);
+  const gamesGridRef = useRef<HTMLDivElement | null>(null);
+  const noticeRef = useRef<HTMLDivElement | null>(null);
+  const actionErrorRef = useRef<HTMLDivElement | null>(null);
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
   const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic | both
   const [statusFilter, setStatusFilter] = useState("all"); // all | active | standby
   const [sortBy, setSortBy] = useState("default"); // default | title | rules
-  const [wishlists, setWishlists] = useState([]);
+  const [wishlists, setWishlists] = useState<Wishlist[]>([]);
   const [wishlistFilter, setWishlistFilter] = useState("all");
   const [creatingList, setCreatingList] = useState(false);
   const [newListName, setNewListName] = useState("");
@@ -1059,7 +1151,7 @@ export default function MyGames() {
     return () => ctx.revert();
   }, [safePage]);
 
-  const dismissMessage = useCallback((kind) => {
+  const dismissMessage = useCallback((kind: "error" | "notice") => {
     const node = kind === "error" ? actionErrorRef.current : noticeRef.current;
     const clear = () => (kind === "error" ? setActionError("") : setNotice(""));
     if (
@@ -1093,7 +1185,7 @@ export default function MyGames() {
         getMyWishlists().catch(() => []),
       ]);
       setGames(freshGames);
-      setPriceSnapshots(historyRows);
+      setPriceSnapshots(historyRows as unknown as PriceSnapshot[]);
       setWishlists(freshWishlists);
       setError("");
       return freshGames;
@@ -1112,7 +1204,7 @@ export default function MyGames() {
       setNotice("Your watchlist is up to date.");
     } catch (refreshError) {
       setActionError(
-        refreshError?.message ||
+        (refreshError instanceof Error ? refreshError.message : "") ||
           "Couldn't refresh your games. Your current list has been kept.",
       );
     } finally {
@@ -1130,14 +1222,14 @@ export default function MyGames() {
       .then(([rows, historyRows, listRows]) => {
         if (active) {
           setGames(rows);
-          setPriceSnapshots(historyRows);
+          setPriceSnapshots(historyRows as unknown as PriceSnapshot[]);
           setWishlists(listRows);
         }
       })
-      .catch((loadError) => {
+      .catch((loadError: unknown) => {
         if (active)
           setError(
-            loadError?.message ||
+            (loadError instanceof Error ? loadError.message : "") ||
               "We couldn't load your games. Please try again.",
           );
       })
@@ -1194,7 +1286,7 @@ export default function MyGames() {
     );
   }, [notice, actionError]);
 
-  async function handleRemove(game, element) {
+  async function handleRemove(game: TrackedGame, element: HTMLElement | null) {
     if (removingId) return;
     setRemovingId(game.id);
     setActionError("");
@@ -1221,7 +1313,7 @@ export default function MyGames() {
     } catch (removeError) {
       if (element) gsap.set(element, { clearProps: "all" });
       setActionError(
-        removeError?.message ||
+        (removeError instanceof Error ? removeError.message : "") ||
           "Unable to remove this game. Your collection has not been updated.",
       );
       return false;
@@ -1230,20 +1322,20 @@ export default function MyGames() {
     }
   }
 
-  async function handleSaved(message) {
+  async function handleSaved(message: string) {
     try {
       await refreshGames();
       setNotice(message);
       setActionError("");
     } catch (refreshError) {
       setActionError(
-        refreshError?.message ||
+        (refreshError instanceof Error ? refreshError.message : "") ||
           "Saved, but the list could not refresh. Reload the page to see the latest data.",
       );
     }
   }
 
-  const handleTogglePause = useCallback(async (game, pause) => {
+  const handleTogglePause = useCallback(async (game: TrackedGame, pause: boolean) => {
     setTogglingPauseId(game.id);
     setActionError("");
     try {
@@ -1257,17 +1349,17 @@ export default function MyGames() {
       );
       setNotice(pause ? `Paused alerts for ${game.title}.` : `Resumed alerts for ${game.title}.`);
     } catch (err) {
-      setActionError(err?.message || "Unable to update alert state.");
+      setActionError(err instanceof Error ? err.message : "Unable to update alert state.");
     } finally {
       setTogglingPauseId(null);
     }
   }, []);
 
   const latestSnapshotForGame = useCallback(
-    (game) => {
+    (game: TrackedGame): PriceSnapshot | null => {
       const region = String(game.gmgRegionCode || "IN").toUpperCase();
       const pkg = game.steamPackageId ? String(game.steamPackageId) : "";
-      let fallback = null;
+      let fallback: PriceSnapshot | null = null;
       for (const row of priceSnapshots) {
         const sp = row.store_product;
         if (!sp?.game?.id || sp.game.id !== game.gameId) continue;
@@ -1393,7 +1485,7 @@ export default function MyGames() {
               try {
                 await refreshGames();
               } catch (e) {
-                setError(e.message || "Unable to load games.");
+                setError(e instanceof Error ? e.message : "Unable to load games.");
               } finally {
                 setLoading(false);
               }
@@ -1536,7 +1628,7 @@ export default function MyGames() {
                 <Select
                   value={sortBy}
                   onChange={(nextVal) => {
-                    setSortBy(nextVal);
+                    setSortBy(String(nextVal));
                     setPage(1);
                   }}
                   ariaLabel="Sort tracked games"
@@ -1625,7 +1717,7 @@ export default function MyGames() {
                         );
                         if (wishlistFilter === wl.id) setWishlistFilter("all");
                       } catch (err) {
-                        setActionError(err.message || "Unable to delete list.");
+                        setActionError(err instanceof Error ? err.message : "Unable to delete list.");
                       }
                     }}
                     className="ml-0.5 text-slate-400 transition hover:text-red-300"
@@ -1656,7 +1748,7 @@ export default function MyGames() {
                     setNewListName("");
                     setCreatingList(false);
                   } catch (err) {
-                    setActionError(err.message || "Unable to create list.");
+                    setActionError(err instanceof Error ? err.message : "Unable to create list.");
                   } finally {
                     setListBusy(false);
                   }
@@ -1744,7 +1836,7 @@ export default function MyGames() {
                     try {
                       await assignGameWishlist(trackedId, nextWishlistId);
                     } catch (err) {
-                      setActionError(err.message || "Unable to update list.");
+                      setActionError(err instanceof Error ? err.message : "Unable to update list.");
                       void refreshGames();
                     }
                   }}
