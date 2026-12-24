@@ -1,4 +1,4 @@
-import { getRegionCurrencyCode } from "./_lib/region-currency.js";
+import { getRegionCurrencyCode } from "./_lib/region-currency.ts";
 
 export default function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");

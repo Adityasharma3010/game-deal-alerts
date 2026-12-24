@@ -1,12 +1,12 @@
-import { getRegionCurrencyCode } from "./_lib/region-currency.js";
+import { getRegionCurrencyCode } from "./_lib/region-currency.ts";
 import {
   exchangeNpssoForAccessToken,
   fetchPlayStationFeaturedDeals,
   fetchPlayStationMedia,
   fetchPsPlusMonthlyGames,
   searchPlayStationGames,
-} from "./_lib/ps-store.js";
-import { fetchSteamFreeToKeep, fetchXboxGamePassMonthly } from "./_lib/store-highlights.js";
+} from "./_lib/ps-store.ts";
+import { fetchSteamFreeToKeep, fetchXboxGamePassMonthly } from "./_lib/store-highlights.ts";
 
 const XBOX_AUTOSUGGEST_URL = "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest";
 const XBOX_CATALOG_URL = "https://displaycatalog.mp.microsoft.com/v7.0/products";

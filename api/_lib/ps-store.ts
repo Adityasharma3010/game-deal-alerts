@@ -1,4 +1,4 @@
-import { getRegionCurrencyCode } from "./region-currency.js";
+import { getRegionCurrencyCode } from "./region-currency.ts";
 
 const PS_CHIHIRO_URL = "https://store.playstation.com/store/api/chihiro/00_09_000/tumbler";
 const PS_GRAPHQL_URL = "https://web.np.playstation.com/api/graphql/v1/op";
@@ -12,20 +12,107 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
 
 const PS_MINOR_UNIT_CURRENCIES = new Set(["USD", "GBP", "EUR", "CAD", "AUD"]);
 
-function parseDisplayPriceAmount(displayPrice) {
+interface PsReward {
+  isPlus?: boolean;
+  price?: number | string | null;
+  display_price?: string | null;
+}
+
+interface PsSku {
+  price?: number | string | null;
+  display_price?: string | null;
+  rewards?: PsReward[];
+}
+
+interface PsImage {
+  type?: number;
+  url?: string | null;
+}
+
+export interface PsRawLinkItem {
+  id?: string | null;
+  name?: string | null;
+  game_contentType?: string | null;
+  default_sku?: PsSku | null;
+  images?: PsImage[] | null;
+  playable_platform?: string[] | null;
+}
+
+export interface PsNormalizedGame {
+  id: string;
+  store: "ps";
+  title: string;
+  coverImageUrl: string | null;
+  currentPrice: number | null;
+  originalPrice: number | null;
+  discountPercent: number;
+  currency: string;
+  isPsPlusPrice?: boolean;
+  personalized?: boolean;
+  storeUrl: string;
+  isPsPlusMonthly?: boolean;
+}
+
+interface PsSearchOptions {
+  preferPsPlus?: boolean;
+  npsso?: string | null;
+}
+
+interface PsMediaEntry {
+  url?: string | null;
+  type?: string | null;
+}
+
+export interface PsTrailer {
+  trailerUrl: string;
+  hlsUrl: null;
+  trailerPoster: string | null;
+}
+
+export interface PsMediaResult {
+  store: "ps";
+  psUrl?: string;
+  trailerUrl: string | null;
+  hlsUrl: null;
+  trailerPoster: string | null;
+  trailers: PsTrailer[];
+  screenshots: string[];
+}
+
+export interface PsCatalogEntry {
+  id: string;
+  store: "ps";
+  title: string;
+  platforms: string;
+  tier: string;
+  storeUrl: string;
+  coverImageUrl?: string | null;
+}
+
+export interface PsPlusMonthlyResult {
+  monthLabel: string | null;
+  announcementTitle: string | null;
+  announcementUrl: string | null;
+  games: PsNormalizedGame[];
+  catalog: PsCatalogEntry[];
+  catalogMonthLabel: string | null;
+  catalogUrl: string | null;
+}
+
+function parseDisplayPriceAmount(displayPrice: string | null | undefined): number | null {
   const cleaned = String(displayPrice || "").replace(/[^0-9.]/g, "");
   if (!cleaned) return null;
   const num = Number(cleaned);
   return Number.isFinite(num) && num >= 0 ? num : null;
 }
 
-export function isValidNpsso(token) {
+export function isValidNpsso(token: string | null | undefined): boolean {
   return /^[A-Za-z0-9]{32,128}$/.test(String(token || "").trim());
 }
 
 // Exchanges a user-supplied npsso cookie purely in memory for a short-lived PSN access token.
 // Neither value is ever logged or persisted on the server.
-export async function exchangeNpssoForAccessToken(npsso) {
+export async function exchangeNpssoForAccessToken(npsso: string): Promise<string> {
   const clean = String(npsso || "").trim();
   if (!isValidNpsso(clean)) {
     throw new Error("Invalid npsso token format.");
@@ -76,14 +163,24 @@ export async function exchangeNpssoForAccessToken(npsso) {
   if (!tokenRes.ok) {
     throw new Error("Unable to exchange PSN session token.");
   }
-  const tokenJson = await tokenRes.json().catch(() => null);
+  const tokenJson = (await tokenRes.json().catch(() => null)) as { access_token?: string } | null;
   if (!tokenJson?.access_token) {
     throw new Error("PSN did not return an access token.");
   }
   return tokenJson.access_token;
 }
 
-async function fetchPersonalizedProductPrice(productId, regionCode, accessToken) {
+async function fetchPersonalizedProductPrice(
+  productId: string,
+  regionCode: string,
+  accessToken: string,
+): Promise<{
+  currentPrice: number | null;
+  originalPrice: number | null;
+  discountPercent: number;
+  currency: string;
+  personalized: true;
+} | null> {
   const ext = JSON.stringify({ persistedQuery: { version: 1, sha256Hash: PS_PRODUCT_HASH } });
   const vars = JSON.stringify({ productId });
   const res = await fetch(
@@ -100,7 +197,14 @@ async function fetchPersonalizedProductPrice(productId, regionCode, accessToken)
   ).catch(() => null);
 
   if (!res?.ok) return null;
-  const json = await res.json().catch(() => null);
+  const json = (await res.json().catch(() => null)) as {
+    data?: {
+      productRetrieve?: {
+        skus?: Array<{ price?: { discountedPrice?: string; basePrice?: string; currencyCode?: string } }>;
+        webctas?: Array<{ price?: { discountedPrice?: string; basePrice?: string; currencyCode?: string } }>;
+      };
+    };
+  } | null;
   const priceObj =
     json?.data?.productRetrieve?.skus?.[0]?.price ||
     json?.data?.productRetrieve?.webctas?.[0]?.price ||
@@ -112,7 +216,7 @@ async function fetchPersonalizedProductPrice(productId, regionCode, accessToken)
   const currentPrice = discounted ?? base;
   const originalPrice = base !== null && currentPrice !== null && base > currentPrice ? base : null;
   const discountPercent =
-    originalPrice && originalPrice > 0
+    originalPrice && originalPrice > 0 && currentPrice !== null
       ? Math.max(0, Math.min(100, Math.round((1 - currentPrice / originalPrice) * 100)))
       : 0;
   return {
@@ -124,7 +228,11 @@ async function fetchPersonalizedProductPrice(productId, regionCode, accessToken)
   };
 }
 
-function parsePsPrice(rawPrice, displayPrice, currency) {
+function parsePsPrice(
+  rawPrice: number | string | null | undefined,
+  displayPrice: string | null | undefined,
+  currency: string,
+): number | null {
   const numeric = Number(rawPrice);
   if (Number.isFinite(numeric) && numeric >= 0) {
     // Chihiro returns whole INR for India (e.g. 2999 = Rs 2,999), cents for USD/EUR/GBP/CAD/AUD (e.g. 1999 = $19.99).
@@ -144,17 +252,17 @@ function parsePsPrice(rawPrice, displayPrice, currency) {
   return Number.isFinite(fromDisplay) && fromDisplay >= 0 && parsedDisplay !== "" ? fromDisplay : null;
 }
 
-function isModernPlatform(platforms) {
+function isModernPlatform(platforms: string[] | null | undefined): boolean {
   if (!Array.isArray(platforms) || platforms.length === 0) return true;
   return platforms.some((p) => /ps5|ps4/i.test(String(p || "")));
 }
 
-function extractProductIdFromUrl(rawUrl) {
+function extractProductIdFromUrl(rawUrl: string | null | undefined): string | null {
   const match = String(rawUrl || "").match(/\/product\/([A-Z0-9_-]+)/i);
   return match?.[1] || null;
 }
 
-function extractCoverImage(item) {
+function extractCoverImage(item: PsRawLinkItem): string | null {
   const images = Array.isArray(item?.images) ? item.images : [];
   const preferred =
     images.find((img) => img?.type === 10) ||
@@ -163,13 +271,17 @@ function extractCoverImage(item) {
   return preferred?.url || null;
 }
 
-export function normalizePlayStationLinks(links, regionCode, { preferPsPlus = false } = {}) {
+export function normalizePlayStationLinks(
+  links: PsRawLinkItem[] | null | undefined,
+  regionCode: string,
+  { preferPsPlus = false }: { preferPsPlus?: boolean } = {},
+): PsNormalizedGame[] {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const currency = getRegionCurrencyCode(cc) || "USD";
   if (!Array.isArray(links)) return [];
 
-  const seen = new Set();
-  const mapped = [];
+  const seen = new Set<string>();
+  const mapped: Array<PsNormalizedGame & { isModern?: boolean }> = [];
 
   for (const item of links) {
     const id = String(item?.id || "").trim();
@@ -224,7 +336,11 @@ export function normalizePlayStationLinks(links, regionCode, { preferPsPlus = fa
   });
 }
 
-export async function searchPlayStationGames(query, regionCode = "IN", options = {}) {
+export async function searchPlayStationGames(
+  query: string,
+  regionCode = "IN",
+  options: PsSearchOptions = {},
+): Promise<PsNormalizedGame[]> {
   const q = String(query || "").trim();
   const cc = String(regionCode || "IN").trim().toUpperCase();
   if (q.length < 2) return [];
@@ -237,7 +353,7 @@ export async function searchPlayStationGames(query, regionCode = "IN", options =
   if (!res.ok) {
     throw new Error(`PlayStation search returned ${res.status}`);
   }
-  const json = await res.json();
+  const json = (await res.json()) as { links?: PsRawLinkItem[] };
   const games = normalizePlayStationLinks(json?.links, cc, { preferPsPlus: Boolean(options.preferPsPlus) });
 
   // Optional session-only personalized lookup using user-supplied npsso (in memory only, never persisted/logged).
@@ -259,7 +375,7 @@ export async function searchPlayStationGames(query, regionCode = "IN", options =
   return games;
 }
 
-function normalizeStrictTitle(value) {
+function normalizeStrictTitle(value: string | null | undefined): string {
   return String(value || "")
     .toLowerCase()
     .replace(/[’'"`™®©:–—-]/g, " ")
@@ -267,7 +383,15 @@ function normalizeStrictTitle(value) {
     .trim();
 }
 
-export async function fetchPlayStationMedia({ title, psUrl, regionCode = "IN" }) {
+export async function fetchPlayStationMedia({
+  title,
+  psUrl,
+  regionCode = "IN",
+}: {
+  title?: string | null;
+  psUrl?: string | null;
+  regionCode?: string;
+}): Promise<PsMediaResult> {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   let productId = extractProductIdFromUrl(psUrl);
 
@@ -302,15 +426,22 @@ export async function fetchPlayStationMedia({ title, psUrl, regionCode = "IN" })
     return { store: "ps", trailerUrl: null, hlsUrl: null, trailerPoster: null, trailers: [], screenshots: [] };
   }
 
-  const json = await res.json().catch(() => null);
+  const json = (await res.json().catch(() => null)) as {
+    data?: {
+      productRetrieve?: {
+        media?: PsMediaEntry[];
+        concept?: { media?: PsMediaEntry[] };
+      };
+    };
+  } | null;
   const prod = json?.data?.productRetrieve;
-  const media = [
+  const media: PsMediaEntry[] = [
     ...(Array.isArray(prod?.media) ? prod.media : []),
     ...(Array.isArray(prod?.concept?.media) ? prod.concept.media : []),
   ];
-  const trailers = [];
-  const screenshots = [];
-  const seen = new Set();
+  const trailers: PsTrailer[] = [];
+  const screenshots: string[] = [];
+  const seen = new Set<string>();
 
   for (const entry of media) {
     const url = entry?.url;
@@ -339,7 +470,7 @@ export async function fetchPlayStationMedia({ title, psUrl, regionCode = "IN" })
 
 const PS_BLOG_RSS_URL = "https://blog.playstation.com/tag/playstation-plus/feed/";
 
-function decodeHtmlEntities(str) {
+function decodeHtmlEntities(str: string | null | undefined): string {
   return String(str || "")
     .replace(/&amp;/g, "&")
     .replace(/&#8217;|&rsquo;/g, "’")
@@ -353,14 +484,14 @@ function decodeHtmlEntities(str) {
     .trim();
 }
 
-async function lookupSteamHeaderFallback(title) {
+async function lookupSteamHeaderFallback(title: string): Promise<string | null> {
   try {
     const res = await fetch(
       `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&l=english&cc=US`,
       { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(3000) },
     );
     if (!res.ok) return null;
-    const json = await res.json().catch(() => null);
+    const json = (await res.json().catch(() => null)) as { items?: Array<{ id?: number; name?: string }> } | null;
     const items = Array.isArray(json?.items) ? json.items : [];
     const target = normalizeStrictTitle(title);
     const hit =
@@ -374,9 +505,9 @@ async function lookupSteamHeaderFallback(title) {
   }
 }
 
-function parsePsCatalogEntries(body, fallbackUrl) {
-  const catalog = [];
-  const seen = new Set();
+function parsePsCatalogEntries(body: string, fallbackUrl: string): PsCatalogEntry[] {
+  const catalog: PsCatalogEntry[] = [];
+  const seen = new Set<string>();
   let currentTier = "Extra / Premium";
 
   const strongs = [...String(body || "").matchAll(/<strong[^>]*>([\s\S]*?)<\/strong>/gi)].map((m) =>
@@ -413,7 +544,7 @@ function parsePsCatalogEntries(body, fallbackUrl) {
   return catalog;
 }
 
-export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
+export async function fetchPsPlusMonthlyGames(regionCode = "IN"): Promise<PsPlusMonthlyResult> {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const res = await fetch(PS_BLOG_RSS_URL, {
     headers: { "User-Agent": UA },
@@ -428,10 +559,10 @@ export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
   const monthlyBlock = itemBlocks.find((b) => /<title>[^<]*playstation plus monthly games for/i.test(b));
   const catalogBlock = itemBlocks.find((b) => /<title>[^<]*playstation plus game catalog for/i.test(b));
 
-  let monthLabel = null;
-  let announcementTitle = null;
-  let announcementUrl = null;
-  let games = [];
+  let monthLabel: string | null = null;
+  let announcementTitle: string | null = null;
+  let announcementUrl: string | null = null;
+  let games: PsNormalizedGame[] = [];
 
   if (monthlyBlock) {
     announcementTitle = decodeHtmlEntities(monthlyBlock.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1] || "");
@@ -457,7 +588,7 @@ export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
         const coverImageUrl = hit?.coverImageUrl || (await lookupSteamHeaderFallback(title));
         return {
           id: hit?.id || `ps-plus-${target.replace(/\s+/g, "-")}`,
-          store: "ps",
+          store: "ps" as const,
           title,
           coverImageUrl,
           currentPrice: 0,
@@ -471,9 +602,9 @@ export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
     );
   }
 
-  let catalogMonthLabel = null;
-  let catalogUrl = null;
-  let catalog = [];
+  let catalogMonthLabel: string | null = null;
+  let catalogUrl: string | null = null;
+  let catalog: PsCatalogEntry[] = [];
 
   if (catalogBlock) {
     const catTitle = decodeHtmlEntities(catalogBlock.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1] || "");
@@ -506,13 +637,13 @@ export async function fetchPsPlusMonthlyGames(regionCode = "IN") {
 
 const PS_FEATURED_QUERIES = ["Cyberpunk 2077", "Alan Wake 2", "Elden Ring", "God of War"];
 
-export async function fetchPlayStationFeaturedDeals(regionCode = "IN") {
+export async function fetchPlayStationFeaturedDeals(regionCode = "IN"): Promise<PsNormalizedGame[]> {
   const cc = String(regionCode || "IN").trim().toUpperCase();
   const batches = await Promise.all(
     PS_FEATURED_QUERIES.map((q) => searchPlayStationGames(q, cc).catch(() => [])),
   );
-  const seen = new Set();
-  const out = [];
+  const seen = new Set<string>();
+  const out: PsNormalizedGame[] = [];
   for (let i = 0; i < batches.length; i += 1) {
     const target = normalizeStrictTitle(PS_FEATURED_QUERIES[i]);
     const pick =

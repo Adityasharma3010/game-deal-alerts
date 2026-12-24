@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { runSteamMonitor, fetchPackage } from "../api/monitor-steam.js";
 import { parsePackageOption, parsePriceText } from "../api/steam-details.js";
 import { normalizeSteamFeatured } from "../api/top-deals.js";
-import { getExpectedRegionCurrency, assertRegionCurrency } from "../api/_lib/region-currency.js";
+import { getExpectedRegionCurrency, assertRegionCurrency } from "../api/_lib/region-currency.ts";
 
 function createMockSupabase({ trackedGames = [], storeProducts = [], rpcCurrencyMissing = false } = {}) {
   const state = {

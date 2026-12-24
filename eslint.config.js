@@ -32,7 +32,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["api/**/*.js"],
+    files: ["api/**/*.{js,ts}"],
     languageOptions: {
       globals: {
         ...globals.node,

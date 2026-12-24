@@ -1,4 +1,13 @@
-export const REGION_CURRENCY_MAP = Object.freeze({
+export interface SupabaseRpcResult {
+  data: unknown;
+  error: { code?: string; message?: string } | null;
+}
+
+export interface SupabaseLike {
+  rpc(fn: string, params?: Record<string, unknown>): Promise<SupabaseRpcResult>;
+}
+
+export const REGION_CURRENCY_MAP: Readonly<Record<string, string>> = Object.freeze({
   IN: "INR", US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD",
   JP: "JPY", CN: "CNY", KR: "KRW", CH: "CHF", BR: "BRL", CO: "COP",
   AR: "ARS", CL: "CLP", PE: "PEN", MX: "MXN",
@@ -13,7 +22,7 @@ export const REGION_CURRENCY_MAP = Object.freeze({
   LV: "EUR", LT: "EUR", MT: "EUR",
 });
 
-export function getRegionCurrencyCode(regionCode) {
+export function getRegionCurrencyCode(regionCode: string | null | undefined): string | null {
   const region = String(regionCode || "").trim().toUpperCase();
   return REGION_CURRENCY_MAP[region] || null;
 }
@@ -25,13 +34,16 @@ const REGION_CURRENCY_FALLBACK = REGION_CURRENCY_MAP;
  * region mapping, falling back to the identical static table only if the
  * multi-region RPC migration has not been applied yet.
  */
-export async function getExpectedRegionCurrency(supabase, regionCode) {
+export async function getExpectedRegionCurrency(
+  supabase: SupabaseLike,
+  regionCode: string | null | undefined,
+): Promise<string> {
   const region = String(regionCode || "").trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(region)) {
     throw new Error(`Invalid storefront region "${regionCode}".`);
   }
 
-  let currency;
+  let currency: string;
   const { data, error } = await supabase.rpc("gamepulse_currency_for_region", { p_region: region });
   if (error) {
     const missingRpc = error.code === "PGRST202" || /Could not find the function/i.test(error.message || "");
@@ -49,7 +61,12 @@ export async function getExpectedRegionCurrency(supabase, regionCode) {
   return currency;
 }
 
-export function assertRegionCurrency(regionCode, actualCurrency, expectedCurrency, storeName) {
+export function assertRegionCurrency(
+  regionCode: string,
+  actualCurrency: string | null | undefined,
+  expectedCurrency: string,
+  storeName: string,
+): void {
   const actual = String(actualCurrency || "").trim().toUpperCase();
   if (actual !== expectedCurrency) {
     throw new Error(

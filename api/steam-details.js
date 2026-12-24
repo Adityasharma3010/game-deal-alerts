@@ -1,4 +1,4 @@
-import { getRegionCurrencyCode } from "./_lib/region-currency.js";
+import { getRegionCurrencyCode } from "./_lib/region-currency.ts";
 
 function decodeHtml(value) {
   return String(value || "")
