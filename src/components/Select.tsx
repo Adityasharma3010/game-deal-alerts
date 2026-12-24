@@ -5,10 +5,39 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
 
-function formatPrice(amount, currency = "INR") {
+export interface SelectOption {
+  value: string | number;
+  label: string;
+  currentPrice?: number | null;
+  originalPrice?: number | null;
+  currency?: string;
+}
+
+interface MenuPosition {
+  left: number;
+  width: number;
+  top: number;
+  maxHeight: number;
+  placement: "top" | "bottom";
+}
+
+interface SelectProps {
+  value: string | number | null | undefined;
+  onChange: (value: string | number) => void;
+  options?: SelectOption[];
+  placeholder?: string;
+  disabled?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  ariaLabel?: string;
+  name?: string;
+}
+
+function formatPrice(amount: number | null | undefined, currency = "INR"): string | null {
   if (typeof amount !== "number" || !Number.isFinite(amount)) return null;
 
   try {
@@ -23,7 +52,7 @@ function formatPrice(amount, currency = "INR") {
   }
 }
 
-function PriceDisplay({ option, compact = false }) {
+function PriceDisplay({ option, compact = false }: { option: SelectOption; compact?: boolean }) {
   const currentPrice = formatPrice(option?.currentPrice, option?.currency);
   const originalPrice = formatPrice(option?.originalPrice, option?.currency);
 
@@ -56,17 +85,17 @@ export default function Select({
   searchPlaceholder = "Search...",
   ariaLabel,
   name,
-}) {
+}: SelectProps) {
   const generatedId = useId();
   const listboxId = `${generatedId}-listbox`;
-  const rootRef = useRef(null);
-  const triggerRef = useRef(null);
-  const searchInputRef = useRef(null);
-  const optionRefs = useRef([]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [position, setPosition] = useState(null);
+  const [position, setPosition] = useState<MenuPosition | null>(null);
 
   const visibleOptions = searchable && searchQuery.trim()
     ? options.filter((opt) =>
@@ -89,7 +118,7 @@ export default function Select({
     const viewportPadding = 10;
     const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
     const spaceAbove = rect.top - viewportPadding;
-    const placement =
+    const placement: "top" | "bottom" =
       spaceBelow < 190 && spaceAbove > spaceBelow ? "top" : "bottom";
     const availableHeight = Math.max(
       100,
@@ -118,8 +147,8 @@ export default function Select({
 
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (event) => {
-      if (rootRef.current?.contains(event.target)) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
       if (
         event.target instanceof Node &&
         document.getElementById(listboxId)?.contains(event.target)
@@ -127,7 +156,7 @@ export default function Select({
         return;
       setOpen(false);
     };
-    const handleKeyDown = (event) => {
+    const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
         triggerRef.current?.focus();
@@ -157,14 +186,14 @@ export default function Select({
     setOpen(true);
   }
 
-  function chooseOption(option) {
+  function chooseOption(option: SelectOption) {
     onChange(option.value);
     setOpen(false);
     setSearchQuery("");
     triggerRef.current?.focus();
   }
 
-  function handleOptionKeyDown(event, index) {
+  function handleOptionKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
     if (!visibleOptions.length) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -278,49 +307,49 @@ export default function Select({
               <p className="gp-select-empty">No matching games found.</p>
             ) : (
               visibleOptions.map((option, index) => {
-              const selected = String(option.value) === String(value);
-              const active = index === activeIndex;
-              return (
-                <button
-                  key={String(option.value)}
-                  ref={(element) => {
-                    optionRefs.current[index] = element;
-                  }}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  tabIndex={active ? 0 : -1}
-                  className={`gp-select-option${selected ? " is-selected" : ""}${active ? " is-active" : ""}`}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => chooseOption(option)}
-                  onKeyDown={(event) => handleOptionKeyDown(event, index)}
-                >
-                  <span className="gp-select-option-main">
-                    <span className="gp-select-option-label">
-                      {option.label}
+                const selected = String(option.value) === String(value);
+                const active = index === activeIndex;
+                return (
+                  <button
+                    key={String(option.value)}
+                    ref={(element) => {
+                      optionRefs.current[index] = element;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    tabIndex={active ? 0 : -1}
+                    className={`gp-select-option${selected ? " is-selected" : ""}${active ? " is-active" : ""}`}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => chooseOption(option)}
+                    onKeyDown={(event) => handleOptionKeyDown(event, index)}
+                  >
+                    <span className="gp-select-option-main">
+                      <span className="gp-select-option-label">
+                        {option.label}
+                      </span>
+                      <PriceDisplay option={option} />
                     </span>
-                    <PriceDisplay option={option} />
-                  </span>
-                  {selected && (
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="m5 12 4 4L19 6"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  )}
-                </button>
-              );
-            })
+                    {selected && (
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="m5 12 4 4L19 6"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })
             )}
           </div>,
           document.body,

@@ -1,3 +1,10 @@
+interface GamePulseLogoProps {
+  size?: number;
+  showWordmark?: boolean;
+  variant?: "auto" | "light" | "dark";
+  className?: string;
+}
+
 /**
  * GamePulse vector logo — Gaming HUD Cyber-Radar emblem.
  */
@@ -6,7 +13,7 @@ export default function GamePulseLogo({
   showWordmark = true,
   variant = "auto",
   className = "",
-}) {
+}: GamePulseLogoProps) {
   const wordColor =
     variant === "light"
       ? "#F8FAFC"

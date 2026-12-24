@@ -6,9 +6,9 @@ import { navItems } from "./navItems";
 import { useLanguage } from "../context/LanguageContext";
 
 export default function Sidebar() {
-  const navRef = useRef(null);
+  const navRef = useRef<HTMLElement | null>(null);
   const { t, lang, registerLogoTap } = useLanguage();
-  const labelMap = {
+  const labelMap: Record<string, string | undefined> = {
     "/dashboard": t.sidebarOverview,
     "/my-games": t.sidebarMyGames,
     "/price-history": t.sidebarPriceHistory,

@@ -1,11 +1,13 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import gsap from "gsap";
 import { supabase } from "../lib/supabase";
 import GamePulseLogo from "./GamePulseLogo";
 
+type AuthMode = "login" | "signup";
+
 export default function AuthScreen() {
-  const [mode, setMode] = useState(() =>
+  const [mode, setMode] = useState<AuthMode>(() =>
     window.location.pathname === "/signup" ? "signup" : "login",
   );
   const [displayName, setDisplayName] = useState("");
@@ -14,9 +16,9 @@ export default function AuthScreen() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const screenRef = useRef(null);
-  const cardRef = useRef(null);
-  const contentRef = useRef(null);
+  const screenRef = useRef<HTMLElement | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
   // Entrance animation for the authentication screen.
   useLayoutEffect(() => {
@@ -62,7 +64,7 @@ export default function AuthScreen() {
     return () => ctx.revert();
   }, []);
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
     setMessage("");
@@ -95,7 +97,8 @@ export default function AuthScreen() {
         if (authError) throw authError;
       }
     } catch (err) {
-      setError(err.message || "Something went wrong. Please try again.");
+      const msg = err instanceof Error ? err.message : "";
+      setError(msg || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -103,7 +106,7 @@ export default function AuthScreen() {
 
   function changeMode() {
     if (loading) return;
-    const nextMode = mode === "login" ? "signup" : "login";
+    const nextMode: AuthMode = mode === "login" ? "signup" : "login";
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;

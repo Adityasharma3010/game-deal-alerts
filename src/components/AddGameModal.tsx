@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import gsap from "gsap";
 import Select from "./Select";
 import { BlindsButton } from "./MotionPrimitives";
@@ -15,8 +15,48 @@ import {
   savePlayStationTrackedGame,
   updateTrackedGameRules,
 } from "../services/games";
+import type { AlertRuleInput, StoreId } from "../types/domain";
 
-function defaultTargetPriceForCurrency(currency, currentPrice = null) {
+type StorefrontMode = StoreId | "both";
+
+interface SearchGame {
+  id?: string | number;
+  steamAppId?: number | string;
+  title: string;
+  coverImageUrl?: string | null;
+  currentPrice?: number | null;
+  originalPrice?: number | null;
+  currency?: string;
+  storeUrl?: string;
+}
+
+interface EditionOption {
+  id: string;
+  label: string;
+  packageId?: number | string | null;
+  currentPrice?: number | null;
+  originalPrice?: number | null;
+  currency?: string;
+  storeUrl?: string;
+}
+
+interface AlertState {
+  targetPriceEnabled: boolean;
+  targetPrice: string;
+  minimumDiscountEnabled: boolean;
+  minimumDiscount: string;
+  smallerDealEnabled: boolean;
+  smallerDealDiscount: string;
+  firstListingEnabled: boolean;
+}
+
+interface AddGameModalProps {
+  onClose: () => void;
+  onSaved: () => void | Promise<void>;
+  onSavingChange?: (saving: boolean) => void;
+}
+
+function defaultTargetPriceForCurrency(currency: string | null | undefined, currentPrice: number | null = null): string {
   const num = Number(currentPrice);
   if (Number.isFinite(num) && num > 0) {
     return (Math.round(num * 0.8 * 100) / 100).toFixed(2);
@@ -28,8 +68,8 @@ function defaultTargetPriceForCurrency(currency, currentPrice = null) {
   return "19.99";
 }
 
-function titlesMatchStore(steamTitle, epicTitle) {
-  const clean = (s) =>
+function titlesMatchStore(steamTitle: string, epicTitle: string): boolean {
+  const clean = (s: string | null | undefined) =>
     String(s || "")
       .toLowerCase()
       .replace(/[™®©:–—-]/g, " ")
@@ -44,7 +84,7 @@ function titlesMatchStore(steamTitle, epicTitle) {
   return words.length > 0 && words.every((w) => b.includes(w));
 }
 
-function baseGameTitle(title) {
+function baseGameTitle(title: string | null | undefined): string {
   return String(title || "")
     .replace(/\s*[-–—:]\s*(digital\s+)?(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|game of the year|enhanced|director'?s\s+cut|collector'?s|special|anniversary|legendary|launch|founders?)\b.*$/i, "")
     .replace(/\s+(digital\s+)?(standard|deluxe|ultimate|complete|gold|premium|definitive|goty|enhanced|director'?s\s+cut|collector'?s|special)\s+(edition|upgrade|pack|bundle)?$/i, "")
@@ -53,8 +93,8 @@ function baseGameTitle(title) {
     .toLowerCase();
 }
 
-function groupStoreResults(games = []) {
-  const byBase = new Map();
+function groupStoreResults(games: SearchGame[] = []): SearchGame[] {
+  const byBase = new Map<string, SearchGame>();
   for (const game of games) {
     const key = baseGameTitle(game?.title) || String(game?.id || "");
     const existing = byBase.get(key);
@@ -65,7 +105,7 @@ function groupStoreResults(games = []) {
   return [...byBase.values()];
 }
 
-const initialAlert = {
+const initialAlert: AlertState = {
   targetPriceEnabled: false,
   targetPrice: "1599.00",
   minimumDiscountEnabled: true,
@@ -75,25 +115,25 @@ const initialAlert = {
   firstListingEnabled: false,
 };
 
-export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
-  const [storefront, setStorefront] = useState("steam");
+export default function AddGameModal({ onClose, onSaved, onSavingChange }: AddGameModalProps) {
+  const [storefront, setStorefront] = useState<StorefrontMode>("steam");
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState([]);
-  const [selectedGame, setSelectedGame] = useState(null);
+  const [results, setResults] = useState<SearchGame[]>([]);
+  const [selectedGame, setSelectedGame] = useState<SearchGame | null>(null);
 
   const [edition, setEdition] = useState("");
-  const [editions, setEditions] = useState([]);
+  const [editions, setEditions] = useState<EditionOption[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
-  const dialogRef = useRef(null);
-  const overlayRef = useRef(null);
-  const startHeightRef = useRef(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const startHeightRef = useRef<number | null>(null);
   const closingRef = useRef(false);
   const closedVisuallyRef = useRef(false);
-  const allStoreOffersRef = useRef([]);
+  const allStoreOffersRef = useRef<SearchGame[]>([]);
   const [layoutVersion, setLayoutVersion] = useState(0);
 
-  function transitionLayout(update) {
+  function transitionLayout(update: () => void) {
     if (dialogRef.current) {
       startHeightRef.current = dialogRef.current.getBoundingClientRect().height;
     }
@@ -102,7 +142,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     setLayoutVersion((version) => version + 1);
   }
 
-  const [alert, setAlert] = useState(initialAlert);
+  const [alert, setAlert] = useState<AlertState>(initialAlert);
   const [regionCode, setRegionCode] = useState("IN");
   const [regionLoading, setRegionLoading] = useState(true);
   const targetPriceEditedRef = useRef(false);
@@ -199,7 +239,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     gsap.fromTo(overlay, { opacity: 0 }, { opacity: 1, duration: 0.18, ease: "power1.out" });
   }
 
-  function animateClose({ keepMounted = false } = {}) {
+  function animateClose({ keepMounted = false } = {}): Promise<void> {
     if (closingRef.current) return Promise.resolve();
     closingRef.current = true;
     const overlay = overlayRef.current;
@@ -220,7 +260,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     });
   }
 
-  async function handleSearch(event) {
+  async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (query.trim().length < 2) {
       transitionLayout(() => {
@@ -241,7 +281,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     try {
       if (storefront === "epic") {
         const epicData = await searchEpicGames(query, regionCode);
-        const rawGames = epicData.games || [];
+        const rawGames = (epicData.games || []) as SearchGame[];
         allStoreOffersRef.current = rawGames;
         transitionLayout(() => {
           setResults(groupStoreResults(rawGames));
@@ -254,7 +294,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         }
       } else if (storefront === "xbox") {
         const xboxData = await searchXboxGames(query, regionCode);
-        const rawGames = xboxData.games || [];
+        const rawGames = (xboxData.games || []) as SearchGame[];
         allStoreOffersRef.current = rawGames;
         transitionLayout(() => {
           setResults(groupStoreResults(rawGames));
@@ -267,7 +307,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         }
       } else if (storefront === "ps") {
         const psData = await searchPlayStationGames(query, regionCode);
-        const rawGames = psData.games || [];
+        const rawGames = (psData.games || []) as SearchGame[];
         allStoreOffersRef.current = rawGames;
         transitionLayout(() => {
           setResults(groupStoreResults(rawGames));
@@ -279,7 +319,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           });
         }
       } else {
-        const games = await searchSteamGames(query);
+        const games = (await searchSteamGames(query)) as SearchGame[];
 
         transitionLayout(() => {
           setResults(games);
@@ -292,15 +332,16 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         }
       }
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
       transitionLayout(() => {
-        setError(err.message || `Unable to search ${storefront === "epic" ? "Epic Games Store" : storefront === "xbox" ? "Xbox Store" : storefront === "ps" ? "PlayStation Store" : "Steam"} right now.`);
+        setError(msg || `Unable to search ${storefront === "epic" ? "Epic Games Store" : storefront === "xbox" ? "Xbox Store" : storefront === "ps" ? "PlayStation Store" : "Steam"} right now.`);
       });
     } finally {
       setLoadingSearch(false);
     }
   }
 
-  async function handleSelectGame(game, targetRegion = regionCode) {
+  async function handleSelectGame(game: SearchGame, targetRegion = regionCode) {
     if (storefront === "epic" || storefront === "xbox" || storefront === "ps") {
       const storePrefix = storefront === "xbox" ? "xbox" : storefront === "ps" ? "ps" : "epic";
       const fallbackCurrency =
@@ -314,12 +355,12 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         if (lenDiff !== 0) return lenDiff;
         return Number(a.currentPrice || 0) - Number(b.currentPrice || 0);
       });
-      const mappedEditions = offers.map((offer) => ({
+      const mappedEditions: EditionOption[] = offers.map((offer) => ({
         id: `${storePrefix}-${offer.id}`,
         label: offer.title,
         packageId: null,
-        currentPrice: offer.currentPrice,
-        originalPrice: offer.originalPrice,
+        currentPrice: offer.currentPrice ?? null,
+        originalPrice: offer.originalPrice ?? null,
         currency: offer.currency || fallbackCurrency,
         storeUrl: offer.storeUrl,
       }));
@@ -333,7 +374,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
             ...prev,
             targetPrice: defaultTargetPriceForCurrency(
               firstEdition.currency || fallbackCurrency,
-              firstEdition.currentPrice,
+              firstEdition.currentPrice ?? null,
             ),
           }));
         }
@@ -351,7 +392,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     });
 
     try {
-      const details = await getSteamGameDetails(game.steamAppId, targetRegion);
+      const details = await getSteamGameDetails(game.steamAppId ?? "", targetRegion);
 
       transitionLayout(() => {
         setSelectedGame({
@@ -360,17 +401,17 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           coverImageUrl: details.game.coverImageUrl || game.coverImageUrl,
         });
 
-        setEditions(details.editions);
+        setEditions(details.editions as EditionOption[]);
 
         // Select the first real option returned by Steam.
-        const firstEdition = details.editions[0];
+        const firstEdition = details.editions[0] as EditionOption | undefined;
         setEdition(firstEdition?.id || "");
         if (!targetPriceEditedRef.current && firstEdition) {
           setAlert((prev) => ({
             ...prev,
             targetPrice: defaultTargetPriceForCurrency(
               firstEdition.currency || details.currency || getRegion(targetRegion)?.currency,
-              firstEdition.currentPrice,
+              firstEdition.currentPrice ?? null,
             ),
           }));
         }
@@ -379,18 +420,19 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
         }
       });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
       transitionLayout(() => {
         setSelectedGame(null);
         setEditions([]);
         setEdition("");
-        setError(err.message || "Unable to verify this Steam item.");
+        setError(msg || "Unable to verify this Steam item.");
       });
     } finally {
       transitionLayout(() => setLoadingDetails(false));
     }
   }
 
-  async function handleSave(event) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!selectedGame) {
@@ -408,11 +450,11 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
       return;
     }
 
-    const selectedAlerts = [
-      ...(alert.targetPriceEnabled ? [{ type: "target_price", targetPrice: alert.targetPrice }] : []),
-      ...(alert.minimumDiscountEnabled ? [{ type: "minimum_discount", minimumDiscount: alert.minimumDiscount }] : []),
-      ...(alert.smallerDealEnabled ? [{ type: "smaller_deal", minimumDiscount: alert.smallerDealDiscount }] : []),
-      ...(alert.firstListingEnabled ? [{ type: "first_listing" }] : []),
+    const selectedAlerts: AlertRuleInput[] = [
+      ...(alert.targetPriceEnabled ? [{ type: "target_price" as const, targetPrice: alert.targetPrice }] : []),
+      ...(alert.minimumDiscountEnabled ? [{ type: "minimum_discount" as const, minimumDiscount: alert.minimumDiscount }] : []),
+      ...(alert.smallerDealEnabled ? [{ type: "smaller_deal" as const, minimumDiscount: alert.smallerDealDiscount }] : []),
+      ...(alert.firstListingEnabled ? [{ type: "first_listing" as const }] : []),
     ];
     if (!selectedAlerts.length) {
       transitionLayout(() => setError("Choose at least one alert condition."));
@@ -432,18 +474,18 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
     }
 
     // Verify Epic Games Store availability BEFORE saving when storefront is "both".
-    let epicMatchUrl = null;
+    let epicMatchUrl: string | null = null;
     if (storefront === "both") {
       try {
         const epicData = await searchEpicGames(selectedGame.title, "US");
-        const matchedEpic = (epicData?.games || []).find((g) => titlesMatchStore(selectedGame.title, g.title));
+        const matchedEpic = ((epicData?.games || []) as SearchGame[]).find((g) => titlesMatchStore(selectedGame.title, g.title));
         if (!matchedEpic) {
           transitionLayout(() => {
             setError(`"${selectedGame.title}" was not found on Epic Games Store. Switch to STEAM only to track it.`);
           });
           return;
         }
-        epicMatchUrl = matchedEpic.storeUrl;
+        epicMatchUrl = matchedEpic.storeUrl || null;
       } catch {
         transitionLayout(() => {
           setError("Could not verify Epic Games Store availability right now. Switch to STEAM or try again.");
@@ -466,7 +508,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           title: selectedGame.title,
           coverImageUrl: selectedGame.coverImageUrl,
           edition: selectedEdition.label,
-          epicProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl,
+          epicProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl || "",
           regionCode: "US",
           currency: selectedEdition.currency || "USD",
           alerts: selectedAlerts,
@@ -476,7 +518,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           title: selectedGame.title,
           coverImageUrl: selectedGame.coverImageUrl,
           edition: selectedEdition.label,
-          xboxProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl,
+          xboxProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl || "",
           regionCode,
           currency: selectedEdition.currency || getRegion(regionCode)?.currency || "INR",
           alerts: selectedAlerts,
@@ -486,14 +528,14 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
           title: selectedGame.title,
           coverImageUrl: selectedGame.coverImageUrl,
           edition: selectedEdition.label,
-          psProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl,
+          psProductUrl: selectedEdition.storeUrl || selectedGame.storeUrl || "",
           regionCode,
           currency: selectedEdition.currency || getRegion(regionCode)?.currency || "INR",
           alerts: selectedAlerts,
         });
       } else {
         const trackedId = await saveTrackedGame({
-          steamAppId: selectedGame.steamAppId,
+          steamAppId: selectedGame.steamAppId ?? "",
           title: selectedGame.title,
           coverImageUrl: selectedGame.coverImageUrl,
           edition: selectedEdition.label,
@@ -513,9 +555,10 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
       await onSaved();
       onClose();
     } catch (err) {
-      setError(err.message?.includes("duplicate key")
+      const msg = err instanceof Error ? err.message : "";
+      setError(msg.includes("duplicate key")
         ? "This game edition is already in your collection."
-        : err.message || "Unable to save this game. Your selections are still here—please try again.");
+        : msg || "Unable to save this game. Your selections are still here—please try again.");
       animateOpen();
     } finally {
       setSaving(false);
@@ -532,6 +575,13 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
   }, [alert.targetPriceEnabled, alert.minimumDiscountEnabled, alert.firstListingEnabled]);
 
   const fieldClass = "gp-input";
+
+  const storeTabs: Array<{ id: StoreId; label: string }> = [
+    { id: "steam", label: "STEAM" },
+    { id: "epic", label: "EPIC GAMES" },
+    { id: "xbox", label: "XBOX" },
+    { id: "ps", label: "PLAYSTATION" },
+  ];
 
   return (
     <div
@@ -581,12 +631,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                       : "Scan Steam catalog, lock an exact edition, and arm alert triggers."}
             </p>
             <div className="mt-3 grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] p-1 sm:inline-flex sm:w-auto sm:flex-nowrap">
-              {[
-                { id: "steam", label: "STEAM" },
-                { id: "epic", label: "EPIC GAMES" },
-                { id: "xbox", label: "XBOX" },
-                { id: "ps", label: "PLAYSTATION" },
-              ].map((tab) => (
+              {storeTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -677,7 +722,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
               <div className="custom-scrollbar max-h-64 space-y-2 overflow-y-auto">
                 {results.map((game) => (
                   <button
-                    key={game.steamAppId || game.id}
+                    key={String(game.steamAppId || game.id)}
                     type="button"
                     disabled={loadingDetails || loadingSearch}
                     onClick={() => handleSelectGame(game)}
@@ -781,7 +826,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
 
                 <Select
                   value={edition}
-                  onChange={setEdition}
+                  onChange={(nextVal) => setEdition(String(nextVal))}
                   disabled={loadingDetails || !editions.length}
                   ariaLabel={
                     storefront === "epic"
@@ -929,7 +974,8 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                           value={regionCode}
                           disabled={regionLoading || loadingDetails}
                           ariaLabel="Storefront region for this game"
-                          onChange={(nextRegion) => {
+                          onChange={(nextVal) => {
+                            const nextRegion = String(nextVal);
                             setRegionCode(nextRegion);
                             if (selectedGame) {
                               void handleSelectGame(selectedGame, nextRegion);
@@ -941,7 +987,7 @@ export default function AddGameModal({ onClose, onSaved, onSavingChange }) {
                           }))}
                         />
                         <p className="mt-1 text-xs leading-5 text-slate-500">
-                          Select the {storefront === "ps" ? "PlayStation Store" : storefront === "xbox" ? "Xbox Store" : storefront === "epic" ? "Epic Games Store" : "Steam"} region for this game. It overrides your account default for this game only.
+                          Select the {storefront === "ps" ? "PlayStation Store" : storefront === "xbox" ? "Xbox Store" : "Steam"} region for this game. It overrides your account default for this game only.
                         </p>
                       </>
                     )}

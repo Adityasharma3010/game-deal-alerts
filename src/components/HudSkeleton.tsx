@@ -1,8 +1,14 @@
+interface HudSkeletonProps {
+  variant?: "overview" | "price-history" | "my-games" | "alerts" | "settings" | "live-deals";
+  rows?: number;
+  cards?: number;
+}
+
 /**
  * Layout-matched Instagram-style diagonal shimmer placeholders.
  * Each dashboard page gets a skeleton matching its exact real grid & geometry.
  */
-export default function HudSkeleton({ variant = "overview", rows = 4, cards = 0 }) {
+export default function HudSkeleton({ variant = "overview", rows = 4, cards = 0 }: HudSkeletonProps) {
   if (variant === "price-history") {
     return (
       <div className="space-y-6" role="status" aria-label="Loading Price History">

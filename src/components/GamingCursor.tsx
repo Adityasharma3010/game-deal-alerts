@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 
+type CursorMode = "default" | "button" | "text";
+
 /**
  * Multi-mode AAA Gaming Pointer (zero trailing square):
  * 1. Default: pixel-accurate mecha arrow pointer (tip at 0,0)
@@ -8,10 +10,10 @@ import gsap from "gsap";
  * 3. Text / inputs: Custom Gaming Typewriter I-Beam
  */
 export default function GamingCursor() {
-  const arrowRef = useRef(null);
-  const lockRef = useRef(null);
-  const ibeamRef = useRef(null);
-  const pulseRef = useRef(null);
+  const arrowRef = useRef<SVGSVGElement | null>(null);
+  const lockRef = useRef<SVGSVGElement | null>(null);
+  const ibeamRef = useRef<SVGSVGElement | null>(null);
+  const pulseRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -33,9 +35,9 @@ export default function GamingCursor() {
     const setY = [arrow, lock, ibeam].map((el) => gsap.quickSetter(el, "y", "px"));
 
     let visible = false;
-    let mode = "default";
+    let mode: CursorMode = "default";
 
-    const resolveMode = (target) => {
+    const resolveMode = (target: EventTarget | null): CursorMode => {
       if (!(target instanceof Element)) return "default";
       if (target.closest("input, textarea, [contenteditable='true']")) return "text";
       if (target.closest("a, button, [role='button'], [role='tab'], select, label, .gp-blinds-btn")) return "button";
@@ -43,7 +45,7 @@ export default function GamingCursor() {
       return "default";
     };
 
-    const applyMode = (nextMode) => {
+    const applyMode = (nextMode: CursorMode) => {
       if (mode === nextMode && visible) return;
       mode = nextMode;
       gsap.to(arrow, {
@@ -70,18 +72,18 @@ export default function GamingCursor() {
       });
     };
 
-    const onMove = (e) => {
+    const onMove = (e: PointerEvent) => {
       if (!visible) visible = true;
       for (const fx of setX) fx(e.clientX);
       for (const fy of setY) fy(e.clientY);
       applyMode(resolveMode(e.target));
     };
 
-    const onOver = (e) => {
+    const onOver = (e: PointerEvent) => {
       applyMode(resolveMode(e.target));
     };
 
-    const onDown = (e) => {
+    const onDown = (e: PointerEvent) => {
       gsap.set(pulse, { x: e.clientX, y: e.clientY, scale: 0.2, autoAlpha: 0.9 });
       gsap.to(pulse, { scale: 2.1, autoAlpha: 0, duration: 0.34, ease: "power2.out" });
       const activeEl = mode === "button" ? lock : mode === "text" ? ibeam : arrow;

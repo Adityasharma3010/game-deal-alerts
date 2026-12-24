@@ -2,13 +2,17 @@ import { useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import GamePulseLogo from "./GamePulseLogo";
 
+interface GameLoaderProps {
+  onComplete?: () => void;
+}
+
 /**
  * Full-GSAP gaming radar preloader with self-drawing SVG pulse, HUD bracket lock-in,
  * and percentage counter. Dismisses cleanly once the initial entrance completes.
  */
-export default function GameLoader({ onComplete }) {
-  const rootRef = useRef(null);
-  const pctRef = useRef(null);
+export default function GameLoader({ onComplete }: GameLoaderProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const pctRef = useRef<HTMLSpanElement | null>(null);
   const [done, setDone] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -19,8 +23,8 @@ export default function GameLoader({ onComplete }) {
 
     const ctx = gsap.context(() => {
       const counter = { val: 0 };
-      const ring = root.querySelector(".gl-ring");
-      const pulse = root.querySelector(".gl-pulse");
+      const ring = root.querySelector<SVGGeometryElement>(".gl-ring");
+      const pulse = root.querySelector<SVGGeometryElement>(".gl-pulse");
 
       if (ring) {
         const rLen = ring.getTotalLength();

@@ -1,10 +1,22 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ElementType, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import gsap from "gsap";
 import { useTheme } from "../context/ThemeContext";
 import { useLanguage } from "../context/LanguageContext";
 
 const SHUTTER_BARS = 5;
+
+interface BlindsButtonProps {
+  as?: ElementType;
+  to?: string;
+  href?: string;
+  children?: ReactNode;
+  className?: string;
+  variant?: "primary" | "volt" | "ghost";
+  strength?: number;
+  onClick?: (event: unknown) => void;
+  [key: string]: unknown;
+}
 
 /**
  * Gaming "Focus Blinds" button:
@@ -21,9 +33,9 @@ export function BlindsButton({
   strength = 0.22,
   onClick,
   ...rest
-}) {
-  const ref = useRef(null);
-  const labelRef = useRef(null);
+}: BlindsButtonProps) {
+  const ref = useRef<HTMLElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -72,7 +84,7 @@ export function BlindsButton({
       });
     };
 
-    const onMove = (e) => {
+    const onMove = (e: PointerEvent) => {
       const rect = el.getBoundingClientRect();
       xTo((e.clientX - (rect.left + rect.width / 2)) * strength);
       yTo((e.clientY - (rect.top + rect.height / 2)) * strength);
@@ -114,14 +126,14 @@ export function BlindsButton({
 
   if (to) {
     return (
-      <Link ref={ref} to={to} className={classes} onClick={onClick} {...rest}>
+      <Link ref={ref as never} to={to} className={classes} onClick={onClick as never} {...rest}>
         {content}
       </Link>
     );
   }
   if (href) {
     return (
-      <a ref={ref} href={href} className={classes} onClick={onClick} {...rest}>
+      <a ref={ref as never} href={href} className={classes} onClick={onClick as never} {...rest}>
         {content}
       </a>
     );
@@ -136,17 +148,25 @@ export function BlindsButton({
 
 export const MagneticButton = BlindsButton;
 
+interface TiltCardProps {
+  as?: ElementType;
+  children?: ReactNode;
+  className?: string;
+  maxTilt?: number;
+  [key: string]: unknown;
+}
+
 /**
  * 3D perspective tilt card with cursor-following radial spotlight glow.
  */
-export function TiltCard({ as: Tag = "article", children, className = "", maxTilt = 6, ...rest }) {
-  const ref = useRef(null);
+export function TiltCard({ as: Tag = "article", children, className = "", maxTilt = 6, ...rest }: TiltCardProps) {
+  const ref = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const el = ref.current;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
 
-    const onMove = (e) => {
+    const onMove = (e: PointerEvent) => {
       const rect = el.getBoundingClientRect();
       const px = (e.clientX - rect.left) / rect.width;
       const py = (e.clientY - rect.top) / rect.height;
@@ -191,9 +211,17 @@ export function TiltCard({ as: Tag = "article", children, className = "", maxTil
 /**
  * GSAP count-up telemetry number — transitions smoothly from previous value.
  */
-export function CountUpNumber({ value, pad = 2, className = "" }) {
-  const ref = useRef(null);
-  const prevRef = useRef(null);
+export function CountUpNumber({
+  value,
+  pad = 2,
+  className = "",
+}: {
+  value: number | string;
+  pad?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const prevRef = useRef<number | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -218,7 +246,9 @@ export function CountUpNumber({ value, pad = 2, className = "" }) {
         el.textContent = String(Math.round(obj.val)).padStart(pad, "0");
       },
     });
-    return () => tween.kill();
+    return () => {
+      tween.kill();
+    };
   }, [value, pad]);
 
   return <span ref={ref} className={`font-mono-num ${className}`}>{String(value).padStart(pad, "0")}</span>;
@@ -227,8 +257,18 @@ export function CountUpNumber({ value, pad = 2, className = "" }) {
 /**
  * GSAP Typewriter text reveal — morphs character-by-character from previous text into new text.
  */
-export function TypewriterText({ text = "", triggerKey, className = "", duration = 0.42 }) {
-  const ref = useRef(null);
+export function TypewriterText({
+  text = "",
+  triggerKey,
+  className = "",
+  duration = 0.42,
+}: {
+  text?: string;
+  triggerKey?: unknown;
+  className?: string;
+  duration?: number;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
   const prevTextRef = useRef("");
 
   useLayoutEffect(() => {
@@ -254,7 +294,9 @@ export function TypewriterText({ text = "", triggerKey, className = "", duration
           el.textContent = str.slice(0, Math.round(obj.len));
         },
       });
-      return () => tween.kill();
+      return () => {
+        tween.kill();
+      };
     }
 
     // Morph smoothly from previous text -> new text
@@ -275,7 +317,9 @@ export function TypewriterText({ text = "", triggerKey, className = "", duration
         el.textContent = str;
       },
     });
-    return () => tween.kill();
+    return () => {
+      tween.kill();
+    };
   }, [text, triggerKey, duration]);
 
   return <span ref={ref} className={className}>{text}</span>;
@@ -284,9 +328,19 @@ export function TypewriterText({ text = "", triggerKey, className = "", duration
 /**
  * GSAP animated currency price counter — counts smoothly from previous price (up or down).
  */
-export function AnimatedPrice({ value, currency = "INR", fallback = "—", className = "" }) {
-  const ref = useRef(null);
-  const prevValRef = useRef(null);
+export function AnimatedPrice({
+  value,
+  currency = "INR",
+  fallback = "—",
+  className = "",
+}: {
+  value: number | string | null | undefined;
+  currency?: string;
+  fallback?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const prevValRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -297,7 +351,7 @@ export function AnimatedPrice({ value, currency = "INR", fallback = "—", class
       el.textContent = fallback;
       return undefined;
     }
-    const format = (num) => {
+    const format = (num: number) => {
       try {
         return new Intl.NumberFormat("en-US", {
           style: "currency",
@@ -327,7 +381,9 @@ export function AnimatedPrice({ value, currency = "INR", fallback = "—", class
         el.textContent = format(obj.val);
       },
     });
-    return () => tween.kill();
+    return () => {
+      tween.kill();
+    };
   }, [value, currency, fallback]);
 
   return <span ref={ref} className={`font-mono-num ${className}`}>{fallback}</span>;
@@ -337,7 +393,7 @@ export function AnimatedPrice({ value, currency = "INR", fallback = "—", class
  * Conditional Language Switch: hidden in English, appears in Header ONLY once Hindi is unlocked.
  * Clicking switches back to English and removes the switch from the header.
  */
-export function LanguageSwitch({ className = "" }) {
+export function LanguageSwitch({ className = "" }: { className?: string }) {
   const { lang, switchToEnglish } = useLanguage();
   if (lang !== "hi") return null;
 
@@ -358,7 +414,7 @@ export function LanguageSwitch({ className = "" }) {
 /**
  * Gaming Focus-Blinds Theme Button (uses BlindsButton shutter hover + fullscreen shockwave).
  */
-export function ThemeToggle({ className = "" }) {
+export function ThemeToggle({ className = "" }: { className?: string }) {
   const { theme, toggleTheme } = useTheme();
 
   return (

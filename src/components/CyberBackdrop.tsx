@@ -11,7 +11,7 @@ gsap.registerPlugin(ScrollTrigger);
  */
 export default function CyberBackdrop() {
   const { theme } = useTheme();
-  const wrapRef = useRef(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
@@ -49,7 +49,7 @@ export default function CyberBackdrop() {
       const xTo = gsap.quickTo(".gp-bg-camera", "x", { duration: 0.85, ease: "power3.out" });
       const yTo = gsap.quickTo(".gp-bg-camera", "y", { duration: 0.85, ease: "power3.out" });
 
-      const onMove = (e) => {
+      const onMove = (e: PointerEvent) => {
         const nx = (e.clientX / window.innerWidth - 0.5) * -26;
         const ny = (e.clientY / window.innerHeight - 0.5) * -20;
         xTo(nx);

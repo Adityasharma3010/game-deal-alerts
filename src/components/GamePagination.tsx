@@ -2,6 +2,15 @@ import { useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import { BlindsButton } from "./MotionPrimitives";
 
+interface GamePaginationProps {
+  currentPage: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+  totalItems: number;
+  pageSize: number;
+  label?: string;
+}
+
 /**
  * Gaming stage-selector pagination with GSAP sliding active indicator
  * and Focus Blinds prev/next triggers.
@@ -13,15 +22,15 @@ export default function GamePagination({
   totalItems,
   pageSize,
   label = "SECTOR",
-}) {
-  const railRef = useRef(null);
-  const pillRef = useRef(null);
+}: GamePaginationProps) {
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const pillRef = useRef<HTMLSpanElement | null>(null);
 
   useLayoutEffect(() => {
     const rail = railRef.current;
     const pill = pillRef.current;
     if (!rail || !pill) return;
-    const activeBtn = rail.querySelector(`[data-page="${currentPage}"]`);
+    const activeBtn = rail.querySelector<HTMLButtonElement>(`[data-page="${currentPage}"]`);
     if (!activeBtn) return;
 
     const x = activeBtn.offsetLeft;
@@ -38,11 +47,11 @@ export default function GamePagination({
   const startItem = (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(totalItems, currentPage * pageSize);
 
-  const pages = (() => {
+  const pages: Array<number | string> = (() => {
     if (totalPages <= 7) {
       return Array.from({ length: totalPages }, (_, i) => i + 1);
     }
-    const list = [1];
+    const list: Array<number | string> = [1];
     const start = Math.max(2, currentPage - 1);
     const end = Math.min(totalPages - 1, currentPage + 1);
     if (start > 2) list.push("ellipsis-start");
