@@ -9,6 +9,7 @@ import { formatMoney, formatShortDate, formatStoreName } from "../services/store
 import { getRegion, SUPPORTED_REGIONS } from "../services/regions";
 import { BlindsButton, TiltCard } from "../components/MotionPrimitives";
 import HudSkeleton from "../components/HudSkeleton";
+import Select from "../components/Select";
 
 const STORE_OPTIONS = [
   { id: "steam", label: "Steam" },
@@ -170,46 +171,43 @@ export default function CommunityDeals() {
               className="gp-input"
               required
             />
-            <select
+            <Select
               value={store}
-              onChange={(e) => setStore(e.target.value)}
-              aria-label="Storefront"
-              className="gp-input"
-            >
-              {STORE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id} className="bg-[#0e1118] text-white">
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <select
+              onChange={setStore}
+              ariaLabel="Storefront"
+              options={STORE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+            />
+            <Select
               value={regionCode}
-              onChange={(e) => setRegionCode(e.target.value)}
-              aria-label="Region"
-              className="gp-input"
-            >
-              {SUPPORTED_REGIONS.map((r) => (
-                <option key={r.code} value={r.code} className="bg-[#0e1118] text-white">
-                  {r.name} ({r.currency})
-                </option>
-              ))}
-            </select>
+              onChange={setRegionCode}
+              searchable
+              searchPlaceholder="Search country or currency..."
+              ariaLabel="Region"
+              options={SUPPORTED_REGIONS.map((r) => ({
+                value: r.code,
+                label: `${r.name} (${r.currency})`,
+              }))}
+            />
             <input
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               value={price}
-              onChange={(e) => setPrice(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "" || /^\d*\.?\d{0,2}$/.test(v)) setPrice(v);
+              }}
               placeholder={`Deal price (${getRegion(regionCode)?.currency || "INR"})`}
               className="gp-input"
               required
             />
             <input
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               value={originalPrice}
-              onChange={(e) => setOriginalPrice(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "" || /^\d*\.?\d{0,2}$/.test(v)) setOriginalPrice(v);
+              }}
               placeholder="Original price (optional)"
               className="gp-input"
             />

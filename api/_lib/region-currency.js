@@ -5,11 +5,12 @@ export const REGION_CURRENCY_MAP = Object.freeze({
   SG: "SGD", HK: "HKD", TW: "TWD", ID: "IDR", MY: "MYR", PH: "PHP",
   TH: "THB", VN: "VND", UA: "UAH", IL: "ILS", KZ: "KZT", KW: "KWD",
   QA: "QAR", PL: "PLN", SE: "SEK", NO: "NOK",
-  DK: "DKK", TR: "TRY", ZA: "ZAR", AE: "AED", SA: "SAR",
-  AT: "EUR", BE: "EUR", CY: "EUR", DE: "EUR", ES: "EUR", FI: "EUR",
-  FR: "EUR", GR: "EUR", IE: "EUR", IT: "EUR", LU: "EUR", NL: "EUR",
-  PT: "EUR", SK: "EUR", SI: "EUR", EE: "EUR", LV: "EUR", LT: "EUR",
-  MT: "EUR",
+  DK: "DKK", TR: "TRY", ZA: "ZAR", RO: "RON", CZ: "CZK", HU: "HUF",
+  AE: "AED", SA: "SAR",
+  AT: "EUR", BE: "EUR", BG: "EUR", CY: "EUR", DE: "EUR", ES: "EUR",
+  FI: "EUR", FR: "EUR", GR: "EUR", HR: "EUR", IE: "EUR", IT: "EUR",
+  LU: "EUR", NL: "EUR", PT: "EUR", SK: "EUR", SI: "EUR", EE: "EUR",
+  LV: "EUR", LT: "EUR", MT: "EUR",
 });
 
 export function getRegionCurrencyCode(regionCode) {

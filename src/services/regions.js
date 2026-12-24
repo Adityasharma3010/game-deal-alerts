@@ -36,9 +36,12 @@ export const SUPPORTED_REGIONS = [
   { code: "DK", name: "Denmark", currency: "DKK" },
   { code: "TR", name: "Türkiye", currency: "TRY" },
   { code: "ZA", name: "South Africa", currency: "ZAR" },
+  { code: "RO", name: "Romania", currency: "RON" },
+  { code: "CZ", name: "Czechia", currency: "CZK" },
+  { code: "HU", name: "Hungary", currency: "HUF" },
   { code: "AE", name: "United Arab Emirates", currency: "AED" },
   { code: "SA", name: "Saudi Arabia", currency: "SAR" },
-  ...["AT", "BE", "CY", "DE", "ES", "FI", "FR", "GR", "IE", "IT", "LU", "NL", "PT", "SK", "SI", "EE", "LV", "LT", "MT"].map((code) => ({ code, name: new Intl.DisplayNames(["en"], { type: "region" }).of(code), currency: "EUR" })),
+  ...["AT", "BE", "BG", "CY", "DE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LU", "NL", "PT", "SK", "SI", "EE", "LV", "LT", "MT"].map((code) => ({ code, name: new Intl.DisplayNames(["en"], { type: "region" }).of(code), currency: "EUR" })),
 ];
 
 export function getRegion(code) {
