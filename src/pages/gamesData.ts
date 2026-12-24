@@ -1,4 +1,14 @@
-export const games = [
+export interface FeaturedGameSample {
+  name: string;
+  edition: string;
+  store: string;
+  target: string;
+  status: string;
+  color: string;
+  icon: string;
+}
+
+export const games: FeaturedGameSample[] = [
   {
     name: "STAR WARS: Galactic Racer",
     edition: "Deluxe Edition",

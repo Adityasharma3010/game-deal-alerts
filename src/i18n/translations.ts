@@ -1,4 +1,6 @@
-const GAME_TITLE_HI = [
+export type LanguageCode = "en" | "hi";
+
+const GAME_TITLE_HI: Array<[RegExp, string]> = [
   [/Grand Theft Auto V Enhanced/i, "ग्रैंड थेफ्ट ऑटो V एन्हांस्ड"],
   [/Grand Theft Auto V/i, "ग्रैंड थेफ्ट ऑटो V"],
   [/Red Dead Redemption 2/i, "रेड डेड रिडेम्पशन 2"],
@@ -41,7 +43,7 @@ const GAME_TITLE_HI = [
   [/Terraria/i, "टेरारिया"],
 ];
 
-const SYLLABLE_MAP = [
+const SYLLABLE_MAP: Array<[RegExp, string]> = [
   [/sh/g, "श"], [/ch/g, "च"], [/th/g, "थ"], [/ph/g, "फ़"], [/kh/g, "ख"], [/gh/g, "घ"],
   [/oo/g, "ऊ"], [/ee/g, "ई"], [/ea/g, "ई"], [/ai/g, "ए"], [/ou/g, "आउ"],
   [/a/g, "अ"], [/b/g, "ब"], [/c/g, "क"], [/d/g, "ड"], [/e/g, "ए"], [/f/g, "फ़"],
@@ -51,7 +53,7 @@ const SYLLABLE_MAP = [
   [/y/g, "य"], [/z/g, "ज़"],
 ];
 
-function fallbackToHindiScript(text) {
+function fallbackToHindiScript(text: string): string {
   let out = String(text || "").toLowerCase();
   for (const [pattern, rep] of SYLLABLE_MAP) {
     out = out.replace(pattern, rep);
@@ -59,7 +61,7 @@ function fallbackToHindiScript(text) {
   return out;
 }
 
-const CURRENCY_HI = {
+const CURRENCY_HI: Record<string, string> = {
   INR: "भारतीय रुपया (₹)",
   USD: "अमेरिकी डॉलर ($)",
   EUR: "यूरो (€)",
@@ -69,7 +71,7 @@ const CURRENCY_HI = {
   AUD: "ऑस्ट्रेलियाई डॉलर (A$)",
 };
 
-export function localizeGameTitle(title, lang = "en") {
+export function localizeGameTitle(title: string, lang: LanguageCode = "en"): string {
   if (lang !== "hi" || !title) return title;
   for (const [pattern, hiTitle] of GAME_TITLE_HI) {
     if (pattern.test(title)) return hiTitle;
@@ -77,7 +79,7 @@ export function localizeGameTitle(title, lang = "en") {
   return fallbackToHindiScript(title);
 }
 
-export function localizeCurrency(code, lang = "en") {
+export function localizeCurrency(code: string, lang: LanguageCode = "en"): string {
   const upper = String(code || "INR").toUpperCase();
   if (lang !== "hi") return upper;
   return CURRENCY_HI[upper] || upper;
@@ -413,3 +415,5 @@ export const TRANSLATIONS = {
     saveRegionBtn: "क्षेत्रीय प्राथमिकता सहेजें",
   },
 };
+
+export type TranslationDict = (typeof TRANSLATIONS)["en"];

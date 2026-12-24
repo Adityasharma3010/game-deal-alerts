@@ -1,15 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import gsap from "gsap";
 
-const ThemeContext = createContext({
+export type ThemeMode = "dark" | "light";
+
+interface ThemeContextValue {
+  theme: ThemeMode;
+  toggleTheme: () => void;
+}
+
+const ThemeContext = createContext<ThemeContextValue>({
   theme: "dark",
   toggleTheme: () => {},
 });
 
 const STORAGE_KEY = "gamepulse-theme";
 
-function getInitialTheme() {
+function getInitialTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === "light" || saved === "dark") return saved;
@@ -17,7 +24,7 @@ function getInitialTheme() {
   return "dark";
 }
 
-function applyThemeToDom(theme) {
+function applyThemeToDom(theme: ThemeMode): void {
   const root = document.documentElement;
   root.setAttribute("data-theme", theme);
   root.style.colorScheme = theme;
@@ -34,7 +41,7 @@ function applyThemeToDom(theme) {
  * Generates a randomized center-outward gift-paper tear polygon sequence
  * from a random origin (cx, cy) every time Dark -> Light is triggered.
  */
-function buildRandomGiftTearKeyframes() {
+function buildRandomGiftTearKeyframes(): string[] {
   const cx = 24 + Math.random() * 52;
   const cy = 24 + Math.random() * 52;
   const rays = 10;
@@ -42,7 +49,7 @@ function buildRandomGiftTearKeyframes() {
   const jitter = angles.map((_, i) => (i % 2 === 0 ? 1.18 : 0.78) + (Math.random() - 0.5) * 0.16);
 
   const outer = "0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%";
-  const ringAt = (radiusPct) =>
+  const ringAt = (radiusPct: number) =>
     angles
       .map((ang, i) => {
         const r = radiusPct * jitter[i];
@@ -60,10 +67,10 @@ function buildRandomGiftTearKeyframes() {
   ];
 }
 
-export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(getInitialTheme);
-  const beamRef = useRef(null);
-  const burstRef = useRef(null);
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const beamRef = useRef<HTMLDivElement | null>(null);
+  const burstRef = useRef<HTMLDivElement | null>(null);
   const busyRef = useRef(false);
 
   useEffect(() => {
@@ -72,7 +79,7 @@ export function ThemeProvider({ children }) {
 
   const toggleTheme = useCallback(() => {
     if (busyRef.current) return;
-    const nextTheme = theme === "dark" ? "light" : "dark";
+    const nextTheme: ThemeMode = theme === "dark" ? "light" : "dark";
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     if (prefersReduced || typeof document.startViewTransition !== "function") {
@@ -167,6 +174,6 @@ export function ThemeProvider({ children }) {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export function useTheme() {
+export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { useAuth } from "./hooks/useAuth";
 import { ThemeProvider } from "./context/ThemeContext";
 import { LanguageProvider } from "./context/LanguageContext";
@@ -23,7 +24,7 @@ import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
-function ProtectedLayout({ session }) {
+function ProtectedLayout({ session }: { session: Session }) {
   return <Outlet context={{ session }} />;
 }
 

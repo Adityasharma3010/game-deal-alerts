@@ -1,9 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import gsap from "gsap";
-import { TRANSLATIONS } from "../i18n/translations";
+import { TRANSLATIONS, type LanguageCode, type TranslationDict } from "../i18n/translations";
 
-const LanguageContext = createContext({
+interface LanguageContextValue {
+  lang: LanguageCode;
+  t: TranslationDict;
+  switchToEnglish: () => void;
+  registerLogoTap: () => void;
+}
+
+const LanguageContext = createContext<LanguageContextValue>({
   lang: "en",
   t: TRANSLATIONS.en,
   switchToEnglish: () => {},
@@ -14,7 +21,7 @@ const SECRET_WORDS = ["namaste", "hindi"];
 const GLYPHS_HI = "अआइकखगघचजटडणतदनपफबभमयरलवशसह01∆";
 const GLYPHS_EN = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#/";
 
-function runLiveDomDecode(nextLang) {
+function runLiveDomDecode(nextLang: LanguageCode): void {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const root = document.getElementById("root");
   if (!root) return;
@@ -25,7 +32,7 @@ function runLiveDomDecode(nextLang) {
     "h1, h2, h3, h4, p, a, button, span, th, td, label, strong",
   );
 
-  const targets = [];
+  const targets: Array<{ el: Element; target: string; top: number }> = [];
   for (const el of candidates) {
     if (el.closest("[data-no-lang-decode]")) continue;
     if (el.childNodes.length !== 1 || el.firstChild?.nodeType !== Node.TEXT_NODE) continue;
@@ -69,15 +76,18 @@ function runLiveDomDecode(nextLang) {
   });
 }
 
-export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState("en");
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [lang, setLang] = useState<LanguageCode>("en");
   const [toastText, setToastText] = useState("");
-  const toastRef = useRef(null);
-  const scanRef = useRef(null);
+  const toastRef = useRef<HTMLDivElement | null>(null);
+  const scanRef = useRef<HTMLDivElement | null>(null);
   const typedBufferRef = useRef("");
-  const logoTapRef = useRef({ count: 0, timer: null });
+  const logoTapRef = useRef<{ count: number; timer: ReturnType<typeof setTimeout> | null }>({
+    count: 0,
+    timer: null,
+  });
 
-  const playLanguageTransition = useCallback((message, nextLang) => {
+  const playLanguageTransition = useCallback((message: string, nextLang: LanguageCode) => {
     setToastText(message);
     const el = toastRef.current;
     const scan = scanRef.current;
@@ -147,7 +157,7 @@ export function LanguageProvider({ children }) {
   const registerLogoTap = useCallback(() => {
     const state = logoTapRef.current;
     state.count += 1;
-    clearTimeout(state.timer);
+    if (state.timer) clearTimeout(state.timer);
     if (state.count >= 5) {
       state.count = 0;
       unlockHindi();
@@ -159,9 +169,10 @@ export function LanguageProvider({ children }) {
   }, [unlockHindi]);
 
   useEffect(() => {
-    const onKeyDown = (e) => {
-      const tag = e.target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
         return;
       }
       if (e.key.length !== 1) return;
@@ -208,6 +219,6 @@ export function LanguageProvider({ children }) {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export function useLanguage() {
+export function useLanguage(): LanguageContextValue {
   return useContext(LanguageContext);
 }

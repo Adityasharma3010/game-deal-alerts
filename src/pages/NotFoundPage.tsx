@@ -1,13 +1,18 @@
 import { useLayoutEffect, useRef } from "react";
+import type { Session } from "@supabase/supabase-js";
 import gsap from "gsap";
 import CyberBackdrop from "../components/CyberBackdrop";
 import GamePulseLogo from "../components/GamePulseLogo";
 import { BlindsButton, TiltCard } from "../components/MotionPrimitives";
 import { useLanguage } from "../context/LanguageContext";
 
-export default function NotFoundPage({ session = null }) {
+interface NotFoundPageProps {
+  session?: Session | null;
+}
+
+export default function NotFoundPage({ session = null }: NotFoundPageProps) {
   const { lang } = useLanguage();
-  const rootRef = useRef(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     const el = rootRef.current;

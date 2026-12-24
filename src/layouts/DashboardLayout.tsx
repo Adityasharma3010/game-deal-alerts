@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
 import gsap from "gsap";
 import { supabase } from "../lib/supabase";
 import { navItems } from "../components/navItems";
@@ -8,18 +9,22 @@ import CyberBackdrop from "../components/CyberBackdrop";
 import { BlindsButton, LanguageSwitch, ThemeToggle } from "../components/MotionPrimitives";
 import { useLanguage } from "../context/LanguageContext";
 
+interface OutletCtx {
+  session: Session;
+}
+
 export default function DashboardLayout() {
-  const { session } = useOutletContext();
+  const { session } = useOutletContext<OutletCtx>();
   const { t, lang, registerLogoTap } = useLanguage();
   const location = useLocation();
-  const routeContentRef = useRef(null);
-  const dashboardRef = useRef(null);
-  const navRailRef = useRef(null);
-  const navPillRef = useRef(null);
+  const routeContentRef = useRef<HTMLDivElement | null>(null);
+  const dashboardRef = useRef<HTMLDivElement | null>(null);
+  const navRailRef = useRef<HTMLElement | null>(null);
+  const navPillRef = useRef<HTMLSpanElement | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
-  const pageNames = {
+  const pageNames: Record<string, string | undefined> = {
     "/dashboard": t.sidebarOverview,
     "/my-games": t.sidebarMyGames,
     "/price-history": t.sidebarPriceHistory,
@@ -34,7 +39,7 @@ export default function DashboardLayout() {
     if (!rail || !pill) return undefined;
 
     const syncPill = (instant = false) => {
-      const activeLink = rail.querySelector("a[aria-current='page']");
+      const activeLink = rail.querySelector<HTMLAnchorElement>("a[aria-current='page']");
       if (!activeLink) return;
       if (instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         gsap.set(pill, { x: activeLink.offsetLeft, width: activeLink.offsetWidth });

@@ -1,8 +1,16 @@
 import { useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 
-export function useAuth() {
-  const [session, setSession] = useState(null);
+export interface AuthState {
+  session: Session | null;
+  loading: boolean;
+  error: string;
+  isAuthenticated: boolean;
+}
+
+export function useAuth(): AuthState {
+  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -22,7 +30,7 @@ export function useAuth() {
         }
       } catch (err) {
         if (mounted) {
-          setError(err.message || "Unable to load your session.");
+          setError(err instanceof Error ? err.message : "Unable to load your session.");
         }
       } finally {
         if (mounted) {
