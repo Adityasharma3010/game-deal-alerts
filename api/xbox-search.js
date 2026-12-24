@@ -6,6 +6,7 @@ import {
   fetchPsPlusMonthlyGames,
   searchPlayStationGames,
 } from "./_lib/ps-store.js";
+import { fetchSteamFreeToKeep, fetchXboxGamePassMonthly } from "./_lib/store-highlights.js";
 
 const XBOX_AUTOSUGGEST_URL = "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest";
 const XBOX_CATALOG_URL = "https://displaycatalog.mp.microsoft.com/v7.0/products";
@@ -285,6 +286,17 @@ async function handleXboxMedia(req, res) {
 }
 
 export default async function handler(req, res) {
+  if (req.query?.mode === "gamepass") {
+    const data = await fetchXboxGamePassMonthly();
+    res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+    return res.status(200).json(data);
+  }
+  if (req.query?.mode === "steam-free") {
+    const cc = String(req.query?.cc || "IN").trim().toUpperCase();
+    const games = await fetchSteamFreeToKeep(/^[A-Z]{2}$/.test(cc) ? cc : "IN");
+    res.setHeader("Cache-Control", "public, s-maxage=1800, stale-while-revalidate=7200");
+    return res.status(200).json({ regionCode: cc, games });
+  }
   if (req.query?.store === "ps") {
     const cc = String(req.query?.cc || "IN").trim().toUpperCase();
     const npsso = String(req.headers?.["x-psn-npsso"] || "").trim();

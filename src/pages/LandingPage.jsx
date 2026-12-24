@@ -203,6 +203,8 @@ export default function LandingPage({ session }) {
   const [xboxDeals, setXboxDeals] = useState([]);
   const [psDeals, setPsDeals] = useState([]);
   const [psPlusMonthly, setPsPlusMonthly] = useState({ monthLabel: null, announcementUrl: null, games: [] });
+  const [xboxGamePass, setXboxGamePass] = useState({ monthLabel: null, announcementUrl: null, games: [] });
+  const [steamFreeGames, setSteamFreeGames] = useState([]);
   const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
   const [loadedRegion, setLoadedRegion] = useState(null);
   const loadingFeed = loadedRegion !== region;
@@ -289,8 +291,20 @@ export default function LandingPage({ session }) {
       .then((r) => (r.ok ? r.json() : { games: [] }))
       .catch(() => ({ games: [] }));
 
-    Promise.all([steamReq, epicFreeReq, epicDealsReq, xboxDealsReq, psDealsReq, psMonthlyReq]).then(
-      ([steamJson, freeJson, epicList, xboxList, psJson, psMonthlyJson]) => {
+    const gamePassReq = fetch(`/api/xbox-search?mode=gamepass`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : { games: [] }))
+      .catch(() => ({ games: [] }));
+
+    const steamFreeReq = fetch(`/api/xbox-search?mode=steam-free&cc=${encodeURIComponent(region)}`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : { games: [] }))
+      .catch(() => ({ games: [] }));
+
+    Promise.all([steamReq, epicFreeReq, epicDealsReq, xboxDealsReq, psDealsReq, psMonthlyReq, gamePassReq, steamFreeReq]).then(
+      ([steamJson, freeJson, epicList, xboxList, psJson, psMonthlyJson, gamePassJson, steamFreeJson]) => {
       if (controller.signal.aborted) return;
       setSteamDeals(
         (steamJson?.deals || []).slice(0, 6).map((d) => ({
@@ -353,6 +367,12 @@ export default function LandingPage({ session }) {
         announcementUrl: psMonthlyJson?.announcementUrl || null,
         games: psMonthlyJson?.games || [],
       });
+      setXboxGamePass({
+        monthLabel: gamePassJson?.monthLabel || null,
+        announcementUrl: gamePassJson?.announcementUrl || null,
+        games: gamePassJson?.games || [],
+      });
+      setSteamFreeGames(steamFreeJson?.games || []);
       setLoadedRegion(region);
     });
 
@@ -1546,8 +1566,56 @@ export default function LandingPage({ session }) {
             </div>
           </div>
 
-          {/* Right: Epic Weekly Free Drops */}
-          <div className="lp-compare-right lp-panel p-6">
+          {/* Right: Steam 100% OFF (above) + Epic Weekly Free Drops */}
+          <div className="lp-compare-right space-y-6">
+            {steamFreeGames.length > 0 && (
+              <div className="lp-panel p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="lp-section-kicker" style={{ color: "#00f0ff" }}>
+                      03A // STEAM 100% OFF · LIMITED TIME
+                    </p>
+                    <h3 className="mt-1 font-display text-2xl font-extrabold">
+                      Free to Keep on Steam
+                    </h3>
+                  </div>
+                  <span className="lp-store-pill lp-store-pill--steam">STEAM FREE</span>
+                </div>
+                <div className="mt-4 space-y-3">
+                  {steamFreeGames.slice(0, 3).map((game) => (
+                    <a
+                      key={game.id}
+                      href={game.storeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-3.5 rounded-2xl border border-[#00f0ff]/30 bg-[var(--gp-bg-elevated)] p-3 transition hover:border-[#00f0ff]"
+                    >
+                      {game.coverImageUrl && (
+                        <img
+                          src={game.coverImageUrl}
+                          alt={game.title}
+                          loading="lazy"
+                          className="h-16 w-24 shrink-0 rounded-xl object-cover"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <span className="font-mono-num text-[10px] font-extrabold text-[#00f0ff]">
+                          WAS PAID · 100% OFF NOW
+                        </span>
+                        <p className="mt-0.5 truncate font-display text-sm font-bold">
+                          {game.title}
+                        </p>
+                        <p className="text-xs text-[var(--gp-muted)]">
+                          Claim on Steam ↗
+                        </p>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="lp-panel p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="lp-section-kicker" style={{ color: "#c084fc" }}>
@@ -1620,6 +1688,7 @@ export default function LandingPage({ session }) {
                 </>
               )}
             </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1672,6 +1741,70 @@ export default function LandingPage({ session }) {
                 <p className="mt-2 text-xs leading-relaxed text-[var(--gp-muted)]">{item.desc}</p>
               </div>
             ))}
+          </div>
+
+          {/* LIVE XBOX GAME PASS GAMES ADDED THIS MONTH */}
+          <div id="xbox-gamepass" className="lp-panel p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="lp-section-kicker" style={{ color: "#34d399" }}>
+                  03B // XBOX GAME PASS · NEW ADDITIONS
+                </p>
+                <h3 className="mt-1 font-display text-2xl font-extrabold">
+                  {xboxGamePass.monthLabel
+                    ? `${xboxGamePass.monthLabel} Game Pass Lineup`
+                    : "Added to Xbox Game Pass"}
+                </h3>
+              </div>
+              {xboxGamePass.announcementUrl && (
+                <a
+                  href={xboxGamePass.announcementUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="lp-store-pill lp-store-pill--xbox hover:border-emerald-300"
+                >
+                  XBOX WIRE ↗
+                </a>
+              )}
+            </div>
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {xboxGamePass.games.length === 0 ? (
+                <p className="text-sm text-[var(--gp-muted)]">
+                  Fetching this month&apos;s Xbox Game Pass additions from Xbox Wire...
+                </p>
+              ) : (
+                xboxGamePass.games.map((game) => (
+                  <a
+                    key={game.id}
+                    href={game.storeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-3.5 rounded-2xl border border-emerald-400/30 bg-[var(--gp-bg-elevated)] p-3.5 transition hover:border-emerald-300"
+                  >
+                    {game.coverImageUrl && (
+                      <img
+                        src={game.coverImageUrl}
+                        alt={game.title}
+                        loading="lazy"
+                        className="h-16 w-24 shrink-0 rounded-xl object-cover"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono-num text-[10px] font-extrabold text-emerald-400">
+                        GAME PASS · NEW
+                      </span>
+                      <p className="mt-0.5 truncate font-display text-sm font-bold">
+                        {game.title}
+                      </p>
+                      <p className="text-xs text-[var(--gp-muted)]">
+                        View on Xbox Store ↗
+                      </p>
+                    </div>
+                  </a>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </section>
