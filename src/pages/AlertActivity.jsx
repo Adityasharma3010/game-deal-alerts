@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { describeAlertType, getMyAlertEvents } from "../services/alerts";
 import { formatShortDateTime, formatStoreName } from "../services/stores";
@@ -49,9 +49,25 @@ export default function AlertActivity() {
   const { t, lang } = useLanguage();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
+  const [deliveryFilter, setDeliveryFilter] = useState("all"); // all | sent | queued | failed
+  const [storeFilter, setStoreFilter] = useState("all"); // all | steam | epic | xbox | ps
   const listRef = useRef(null);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    setError("");
+    try {
+      const rows = await getMyAlertEvents();
+      setEvents(rows);
+    } catch (loadError) {
+      setError(loadError?.message || "Unable to load alert activity.");
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -62,9 +78,35 @@ export default function AlertActivity() {
     return () => { active = false; };
   }, []);
 
-  const totalPages = Math.max(1, Math.ceil(events.length / ALERTS_PAGE_SIZE));
+  const deliveryStats = useMemo(() => {
+    let sent = 0;
+    let failed = 0;
+    let queued = 0;
+    for (const ev of events) {
+      if (ev.email_sent_at) sent += 1;
+      else if (ev.email_error) failed += 1;
+      else queued += 1;
+    }
+    const rate = events.length > 0 ? Math.round((sent / events.length) * 100) : 0;
+    return { total: events.length, sent, failed, queued, rate };
+  }, [events]);
+
+  const filteredEvents = useMemo(() => {
+    return events.filter((ev) => {
+      if (deliveryFilter === "sent" && !ev.email_sent_at) return false;
+      if (deliveryFilter === "failed" && !ev.email_error) return false;
+      if (deliveryFilter === "queued" && (ev.email_sent_at || ev.email_error)) return false;
+      const store = String(ev.store_product?.store || "").toLowerCase();
+      if (storeFilter !== "all" && store !== storeFilter && !(storeFilter === "steam" && store === "gmg")) {
+        return false;
+      }
+      return true;
+    });
+  }, [events, deliveryFilter, storeFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredEvents.length / ALERTS_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const paginatedEvents = events.slice((safePage - 1) * ALERTS_PAGE_SIZE, safePage * ALERTS_PAGE_SIZE);
+  const paginatedEvents = filteredEvents.slice((safePage - 1) * ALERTS_PAGE_SIZE, safePage * ALERTS_PAGE_SIZE);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -91,10 +133,134 @@ export default function AlertActivity() {
           </h1>
           <p className="mt-1.5 max-w-xl text-sm text-[var(--gp-muted)]">{t.alertSub}</p>
         </div>
-        <span className="self-start rounded-xl border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] px-3.5 py-1.5 font-mono-num text-xs font-bold text-[var(--gp-accent)] sm:self-auto">
-          {events.length} {lang === "hi" ? "अलर्ट लॉग" : "DISPATCHES"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void handleRefresh()}
+            className="rounded-xl border border-[var(--gp-border)] bg-[var(--gp-surface)] px-3.5 py-1.5 font-mono-num text-xs font-bold text-[var(--gp-text-soft)] transition hover:border-[var(--gp-accent)] disabled:opacity-50"
+          >
+            {refreshing ? "Syncing…" : "↻ Refresh"}
+          </button>
+          <span className="rounded-xl border border-[var(--gp-accent-border)] bg-[var(--gp-accent-soft)] px-3.5 py-1.5 font-mono-num text-xs font-bold text-[var(--gp-accent)]">
+            {filteredEvents.length} {lang === "hi" ? "अलर्ट लॉग" : "DISPATCHES"}
+          </span>
+        </div>
       </div>
+
+      {!loading && !error && (
+        <section className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <TiltCard maxTilt={3} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4">
+              <p className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-muted)]">
+                Total Dispatches
+              </p>
+              <p className="mt-1.5 font-mono-num text-2xl font-bold text-[var(--gp-text)]">
+                {deliveryStats.total}
+              </p>
+              <p className="mt-0.5 font-mono-num text-[10px] text-[var(--gp-muted)]">
+                Automated 6h sweep log
+              </p>
+            </TiltCard>
+            <TiltCard maxTilt={3} className="rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.04] p-4">
+              <p className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                Emails Sent
+              </p>
+              <p className="mt-1.5 font-mono-num text-2xl font-bold text-emerald-300">
+                {deliveryStats.sent}
+              </p>
+              <p className="mt-0.5 font-mono-num text-[10px] text-[var(--gp-muted)]">
+                {deliveryStats.rate}% delivery rate
+              </p>
+            </TiltCard>
+            <TiltCard maxTilt={3} className="rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)] p-4">
+              <p className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-[var(--gp-muted)]">
+                Queued
+              </p>
+              <p className="mt-1.5 font-mono-num text-2xl font-bold text-[var(--gp-text)]">
+                {deliveryStats.queued}
+              </p>
+              <p className="mt-0.5 font-mono-num text-[10px] text-[var(--gp-muted)]">
+                Awaiting Resend dispatch
+              </p>
+            </TiltCard>
+            <TiltCard
+              maxTilt={3}
+              className={`rounded-2xl border p-4 ${
+                deliveryStats.failed > 0
+                  ? "border-red-400/35 bg-red-400/[0.06]"
+                  : "border-[var(--gp-border)] bg-[var(--gp-surface)]"
+              }`}
+            >
+              <p
+                className={`font-mono-num text-[10px] font-bold uppercase tracking-wider ${
+                  deliveryStats.failed > 0 ? "text-red-300" : "text-[var(--gp-muted)]"
+                }`}
+              >
+                Failed Deliveries
+              </p>
+              <p
+                className={`mt-1.5 font-mono-num text-2xl font-bold ${
+                  deliveryStats.failed > 0 ? "text-red-300" : "text-[var(--gp-text)]"
+                }`}
+              >
+                {deliveryStats.failed}
+              </p>
+              <p className="mt-0.5 font-mono-num text-[10px] text-[var(--gp-muted)]">
+                {deliveryStats.failed > 0 ? "Inspect errors below" : "All clear"}
+              </p>
+            </TiltCard>
+          </div>
+
+          {events.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-surface)]/80 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: "ALL" },
+                  { id: "sent", label: "EMAILED" },
+                  { id: "queued", label: "QUEUED" },
+                  { id: "failed", label: "FAILED" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => { setDeliveryFilter(opt.id); setPage(1); }}
+                    className={`rounded-lg border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                      deliveryFilter === opt.id
+                        ? "border-[var(--gp-accent)] bg-[var(--gp-accent)]/15 text-[var(--gp-accent)]"
+                        : "border-[var(--gp-border)] text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: "ALL STORES" },
+                  { id: "steam", label: "STEAM" },
+                  { id: "epic", label: "EPIC" },
+                  { id: "xbox", label: "XBOX" },
+                  { id: "ps", label: "PS" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => { setStoreFilter(opt.id); setPage(1); }}
+                    className={`rounded-lg border px-2.5 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider transition ${
+                      storeFilter === opt.id
+                        ? "border-emerald-400/60 bg-emerald-400/15 text-emerald-300"
+                        : "border-[var(--gp-border)] text-[var(--gp-muted)] hover:text-[var(--gp-text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="space-y-4">
         {loading ? (
@@ -178,6 +344,11 @@ export default function AlertActivity() {
                     </div>
 
                     <p className="text-xs leading-5 text-[var(--gp-text-soft)]">{event.message}</p>
+                    {event.email_error && (
+                      <p className="rounded-lg border border-red-400/25 bg-red-400/[0.06] px-3 py-1.5 font-mono-num text-[11px] text-red-300">
+                        Email error: {event.email_error}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between rounded-2xl border border-[var(--gp-border)] bg-[var(--gp-bg-elevated)] px-4 py-3">
@@ -207,12 +378,12 @@ export default function AlertActivity() {
         )}
       </section>
 
-      {!loading && !error && events.length > ALERTS_PAGE_SIZE && (
+      {!loading && !error && filteredEvents.length > ALERTS_PAGE_SIZE && (
         <GamePagination
           currentPage={safePage}
           totalPages={totalPages}
           onPageChange={setPage}
-          totalItems={events.length}
+          totalItems={filteredEvents.length}
           pageSize={ALERTS_PAGE_SIZE}
           label="COMMS"
         />
