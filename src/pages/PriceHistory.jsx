@@ -413,7 +413,11 @@ export default function PriceHistory() {
       const sp = row.store_product;
       if (!sp?.id || map.has(sp.id)) continue;
       const title = localizeGameTitle(sp.game?.title || sp.product_title || "Unknown game", lang);
-      map.set(sp.id, { value: sp.id, label: sp.edition ? `${title} — ${sp.edition}` : title });
+      const storeLabel = formatStoreName(sp.store);
+      map.set(sp.id, {
+        value: sp.id,
+        label: sp.edition ? `${title} — ${sp.edition} · ${storeLabel}` : `${title} · ${storeLabel}`,
+      });
     }
     return [...map.values()];
   }, [rowsInCurrency, lang]);
