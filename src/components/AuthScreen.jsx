@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import gsap from "gsap";
 import { supabase } from "../lib/supabase";
 import GamePulseLogo from "./GamePulseLogo";
@@ -153,12 +154,16 @@ export default function AuthScreen() {
         className="relative w-full max-w-md rounded-3xl border border-white/[0.09] bg-[#10131b] p-7 shadow-2xl shadow-black/30 sm:p-9"
       >
         <div ref={contentRef}>
-          <div className="mb-8 flex items-center gap-3">
-            <GamePulseLogo size={44} />
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">GamePulse</h1>
-              <p className="text-xs text-slate-500">Deal monitoring</p>
-            </div>
+          <div className="mb-8 flex items-center justify-between gap-3">
+            <Link to="/" title="Back to Landing Page" className="inline-flex items-center">
+              <GamePulseLogo size={40} />
+            </Link>
+            <Link
+              to="/"
+              className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono-num text-[11px] font-bold uppercase tracking-wider text-slate-300 transition hover:border-cyan-400/50 hover:text-white"
+            >
+              ← Home
+            </Link>
           </div>
 
           <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-400">
