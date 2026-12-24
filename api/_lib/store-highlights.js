@@ -16,27 +16,129 @@ function decodeEntities(str) {
     .trim();
 }
 
+async function lookupXboxCover(title) {
+  try {
+    const sUrl = `https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=US&languages=en-US&productFamilyNames=Games&query=${encodeURIComponent(title)}`;
+    const sr = await fetch(sUrl, {
+      headers: { "User-Agent": UA },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!sr.ok) return { coverImageUrl: null, storeUrl: null };
+    const sj = await sr.json();
+    const pid = sj?.Results?.[0]?.Products?.[0]?.ProductId;
+    if (!pid) return { coverImageUrl: null, storeUrl: null };
+    const storeUrl = `https://www.xbox.com/en-us/games/store/game/${encodeURIComponent(pid)}`;
+    const cr = await fetch(
+      `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${encodeURIComponent(pid)}&market=US&languages=en-US`,
+      { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(3000) },
+    );
+    if (!cr.ok) return { coverImageUrl: null, storeUrl };
+    const cj = await cr.json();
+    const imgs = cj?.Products?.[0]?.LocalizedProperties?.[0]?.Images || [];
+    const pick =
+      imgs.find((img) => img?.ImagePurpose === "SuperHeroArt") ||
+      imgs.find((img) => img?.ImagePurpose === "TitledHeroArt") ||
+      imgs.find((img) => img?.ImagePurpose === "BrandedKeyArt") ||
+      imgs[0];
+    const coverImageUrl = pick?.Uri
+      ? pick.Uri.startsWith("//")
+        ? `https:${pick.Uri}`
+        : pick.Uri
+      : null;
+    return { coverImageUrl, storeUrl };
+  } catch {
+    return { coverImageUrl: null, storeUrl: null };
+  }
+}
+
+function parseGameHeading(rawHeading) {
+  const text = decodeEntities(String(rawHeading || "").replace(/<[^>]+>/g, ""));
+  // Format: "Title (Platforms) – December 2" or "Title (Platforms)"
+  const dateSplit = text.match(/^(.*?)\s*[–—-]\s*([A-Z][a-z]+\s+\d{1,2})\s*$/);
+  const withoutDate = dateSplit ? dateSplit[1].trim() : text;
+  const dateLabel = dateSplit ? dateSplit[2].trim() : null;
+  const platMatch = withoutDate.match(/^(.*?)\s*\(([^)]*(?:Cloud|Console|PC|Xbox|Handheld)[^)]*)\)\s*$/i);
+  const title = (platMatch ? platMatch[1] : withoutDate)
+    .replace(/\s*\(Game Preview\)\s*/gi, "")
+    .trim();
+  const platforms = platMatch ? platMatch[2].trim() : null;
+  return { title, platforms, dateLabel };
+}
+
+function parseXboxWaveContent(body, announcementUrl) {
+  const added = [];
+  const leaving = [];
+  const seenAdded = new Set();
+  const seenLeaving = new Set();
+
+  // Extract Available Today & Coming Soon entries from <strong> tags before the "Game Updates" / "Leaving <Month>" heading
+  const cutoffIdx = body.search(/<h2[^>]*>\s*(?:<strong>)?\s*(?:Game Updates|Leaving\s+[A-Z]|DLC\s*\/\s*Game Updates)/i);
+  const addedSection = cutoffIdx > 0 ? body.slice(0, cutoffIdx) : body;
+  const strongs = [...addedSection.matchAll(/<strong>([\s\S]*?)<\/strong>/gi)].map((m) => m[1]);
+  for (const raw of strongs) {
+    const clean = decodeEntities(raw.replace(/<[^>]+>/g, ""));
+    if (!clean || /^(available today|coming soon|available on day one)/i.test(clean)) continue;
+    if (!/\((?:[^)]*(?:Cloud|Console|PC|Xbox|Handheld)[^)]*)\)/i.test(clean)) continue;
+    const parsed = parseGameHeading(clean);
+    const key = parsed.title.toLowerCase();
+    if (!parsed.title || seenAdded.has(key)) continue;
+    seenAdded.add(key);
+    added.push({
+      id: `gp-${key.replace(/[^a-z0-9]+/g, "-")}`,
+      title: parsed.title,
+      platforms: parsed.platforms,
+      dateLabel: parsed.dateLabel || "Available Now",
+      storeUrl: announcementUrl,
+    });
+  }
+
+  // Extract all "Leaving <Date>" blocks and their <ul><li> items
+  const leavingRe = /<h2[^>]*>\s*(?:<strong>)?\s*Leaving\s+([A-Z][a-z]+\s+\d{1,2})\s*(?:<\/strong>)?\s*<\/h2>\s*<ul[^>]*>([\s\S]*?)<\/ul>/gi;
+  let match;
+  while ((match = leavingRe.exec(body)) !== null) {
+    const leaveDate = decodeEntities(match[1]);
+    const listHtml = match[2];
+    const items = [...listHtml.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)];
+    for (const li of items) {
+      const parsed = parseGameHeading(li[1]);
+      const key = parsed.title.toLowerCase();
+      if (!parsed.title || seenLeaving.has(key)) continue;
+      seenLeaving.add(key);
+      leaving.push({
+        id: `gp-leave-${key.replace(/[^a-z0-9]+/g, "-")}`,
+        title: parsed.title,
+        platforms: parsed.platforms,
+        leaveDate,
+        storeUrl: announcementUrl,
+      });
+    }
+  }
+
+  return { added, leaving };
+}
+
 export async function fetchXboxGamePassMonthly() {
   const res = await fetch(XBOX_GAMEPASS_RSS_URL, {
     headers: { "User-Agent": UA },
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   if (!res?.ok) {
-    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [] };
+    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [], leaving: [] };
   }
 
   const xml = await res.text();
-  const items = [
-    ...xml.matchAll(/<item>[\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>[\s\S]*?<\/item>/g),
-  ];
-
-  const waveItem = items.find((m) => /coming to\s+(?:xbox\s+)?game pass/i.test(m[1]));
-  if (!waveItem) {
-    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [] };
+  const itemBlocks = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]);
+  const waveBlock = itemBlocks.find((block) => /<title>[^<]*coming to\s+(?:xbox\s+)?game pass/i.test(block));
+  if (!waveBlock) {
+    return { monthLabel: null, announcementTitle: null, announcementUrl: null, games: [], leaving: [] };
   }
 
-  const announcementTitle = decodeEntities(waveItem[1]);
-  const announcementUrl = decodeEntities(waveItem[2]);
+  const titleMatch = waveBlock.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/);
+  const linkMatch = waveBlock.match(/<link>([\s\S]*?)<\/link>/);
+  const contentMatch = waveBlock.match(/<content:encoded><!\[CDATA\[([\s\S]*?)\]\]><\/content:encoded>/);
+
+  const announcementTitle = decodeEntities(titleMatch?.[1] || "");
+  const announcementUrl = decodeEntities(linkMatch?.[1] || "");
   const dateMatch = announcementUrl.match(/\/(\d{4})\/(\d{2})\//);
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
@@ -46,60 +148,25 @@ export async function fetchXboxGamePassMonthly() {
     ? `${monthNames[Number(dateMatch[2]) - 1] || ""} ${dateMatch[1]}`.trim()
     : "This Month";
 
-  const listPart = announcementTitle.split(/:\s*/).slice(1).join(": ");
-  const titles = listPart
-    .split(/,\s*|\s+and\s+/i)
-    .map((t) => decodeEntities(t).replace(/^(more|and more)\.?$/i, "").replace(/\.$/, "").trim())
-    .filter((t) => t.length >= 2)
-    .slice(0, 6);
+  const body = contentMatch?.[1] || "";
+  const { added, leaving } = body ? parseXboxWaveContent(body, announcementUrl) : { added: [], leaving: [] };
 
-  // Enrich each announced title with Xbox Display Catalog cover art & store URL when available.
-  const games = await Promise.all(
-    titles.map(async (title) => {
-      let coverImageUrl = null;
-      let storeUrl = announcementUrl;
-      try {
-        const sUrl = `https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=US&languages=en-US&productFamilyNames=Games&query=${encodeURIComponent(title)}`;
-        const sr = await fetch(sUrl, {
-          headers: { "User-Agent": UA },
-          signal: AbortSignal.timeout(4000),
-        });
-        if (sr.ok) {
-          const sj = await sr.json();
-          const pid = sj?.Results?.[0]?.Products?.[0]?.ProductId;
-          if (pid) {
-            storeUrl = `https://www.xbox.com/en-us/games/store/game/${encodeURIComponent(pid)}`;
-            const cr = await fetch(
-              `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${encodeURIComponent(pid)}&market=US&languages=en-US`,
-              { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(4000) },
-            );
-            if (cr.ok) {
-              const cj = await cr.json();
-              const imgs = cj?.Products?.[0]?.LocalizedProperties?.[0]?.Images || [];
-              const pick =
-                imgs.find((img) => img?.ImagePurpose === "SuperHeroArt") ||
-                imgs.find((img) => img?.ImagePurpose === "TitledHeroArt") ||
-                imgs.find((img) => img?.ImagePurpose === "BrandedKeyArt") ||
-                imgs[0];
-              if (pick?.Uri) {
-                coverImageUrl = pick.Uri.startsWith("//") ? `https:${pick.Uri}` : pick.Uri;
-              }
-            }
-          }
-        }
-      } catch {
-        // leave cover null and keep Xbox Wire link
-      }
-      return {
-        id: `gp-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-        title,
-        coverImageUrl,
-        storeUrl,
-      };
-    }),
-  );
+  // Enrich covers in parallel (capped to keep serverless response fast).
+  const enrich = async (list) =>
+    Promise.all(
+      list.map(async (item, idx) => {
+        if (idx >= 12) return { ...item, coverImageUrl: null };
+        const meta = await lookupXboxCover(item.title);
+        return {
+          ...item,
+          coverImageUrl: meta.coverImageUrl,
+          storeUrl: meta.storeUrl || item.storeUrl,
+        };
+      }),
+    );
 
-  return { monthLabel, announcementTitle, announcementUrl, games };
+  const [games, leavingGames] = await Promise.all([enrich(added), enrich(leaving)]);
+  return { monthLabel, announcementTitle, announcementUrl, games, leaving: leavingGames };
 }
 
 export async function fetchSteamFreeToKeep(regionCode = "IN") {

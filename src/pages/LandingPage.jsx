@@ -203,7 +203,7 @@ export default function LandingPage({ session }) {
   const [xboxDeals, setXboxDeals] = useState([]);
   const [psDeals, setPsDeals] = useState([]);
   const [psPlusMonthly, setPsPlusMonthly] = useState({ monthLabel: null, announcementUrl: null, games: [] });
-  const [xboxGamePass, setXboxGamePass] = useState({ monthLabel: null, announcementUrl: null, games: [] });
+  const [xboxGamePass, setXboxGamePass] = useState({ monthLabel: null, announcementUrl: null, games: [], leaving: [] });
   const [steamFreeGames, setSteamFreeGames] = useState([]);
   const [epicFree, setEpicFree] = useState({ freeNow: [], upcoming: [] });
   const [loadedRegion, setLoadedRegion] = useState(null);
@@ -371,6 +371,7 @@ export default function LandingPage({ session }) {
         monthLabel: gamePassJson?.monthLabel || null,
         announcementUrl: gamePassJson?.announcementUrl || null,
         games: gamePassJson?.games || [],
+        leaving: gamePassJson?.leaving || [],
       });
       setSteamFreeGames(steamFreeJson?.games || []);
       setLoadedRegion(region);
@@ -1792,13 +1793,13 @@ export default function LandingPage({ session }) {
                     )}
                     <div className="min-w-0 flex-1">
                       <span className="font-mono-num text-[10px] font-extrabold text-emerald-400">
-                        GAME PASS · NEW
+                        GAME PASS · {game.dateLabel ? game.dateLabel.toUpperCase() : "NEW"}
                       </span>
                       <p className="mt-0.5 truncate font-display text-sm font-bold">
                         {game.title}
                       </p>
-                      <p className="text-xs text-[var(--gp-muted)]">
-                        View on Xbox Store ↗
+                      <p className="truncate text-xs text-[var(--gp-muted)]">
+                        {game.platforms || "View on Xbox Store ↗"}
                       </p>
                     </div>
                   </a>
@@ -1806,6 +1807,59 @@ export default function LandingPage({ session }) {
               )}
             </div>
           </div>
+
+          {/* LIVE XBOX GAME PASS GAMES LEAVING THIS MONTH */}
+          {xboxGamePass.leaving?.length > 0 && (
+            <div id="xbox-gamepass-leaving" className="lp-panel p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="lp-section-kicker" style={{ color: "#fbbf24" }}>
+                    03B // LEAVING XBOX GAME PASS
+                  </p>
+                  <h3 className="mt-1 font-display text-2xl font-extrabold">
+                    {xboxGamePass.monthLabel
+                      ? `Leaving ${xboxGamePass.monthLabel}`
+                      : "Leaving Game Pass Soon"}
+                  </h3>
+                </div>
+                <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  {xboxGamePass.leaving.length} Leaving
+                </span>
+              </div>
+
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {xboxGamePass.leaving.map((game) => (
+                  <a
+                    key={game.id}
+                    href={game.storeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-3.5 rounded-2xl border border-amber-400/30 bg-[var(--gp-bg-elevated)] p-3.5 transition hover:border-amber-300"
+                  >
+                    {game.coverImageUrl && (
+                      <img
+                        src={game.coverImageUrl}
+                        alt={game.title}
+                        loading="lazy"
+                        className="h-16 w-24 shrink-0 rounded-xl object-cover"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono-num text-[10px] font-extrabold text-amber-300">
+                        LEAVING {game.leaveDate ? game.leaveDate.toUpperCase() : "SOON"}
+                      </span>
+                      <p className="mt-0.5 truncate font-display text-sm font-bold">
+                        {game.title}
+                      </p>
+                      <p className="truncate text-xs text-[var(--gp-muted)]">
+                        {game.platforms || "Save before it leaves ↗"}
+                      </p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
